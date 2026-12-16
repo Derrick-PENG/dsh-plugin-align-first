@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Expert mode",
-    "description": "Acts like an expert: restate the goal and problem, uncover unspoken needs, rewrite the request in professional terms, go deeper, and back claims with checkable evidence. Turn it on in the message box or with /expert, and off with /expert off (the old /rigor still works). Settings can make it on by default for new conversations or hide the button."
+    "description": "Acts like an expert: restate the goal and problem, uncover unspoken needs, rewrite the request in professional terms, go deeper, and back claims with checkable evidence. While working it reports progress at each stage, and a mid-run message stops it first to handle stop/change/status questions. Turn it on in the message box or with /expert, and off with /expert off (the old /rigor still works). Settings can make it on by default for new conversations or hide the button."
   }
 }

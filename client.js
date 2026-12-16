@@ -22,6 +22,12 @@ window.__ModuleLoader__.load({
       'chip.label.on': '专家',
       'chip.error': '操作失败，请再试一次',
 
+      'progress.interrupted': '已收到你的新消息，正在停下来按你说的处理',
+      'progress.restatingBusy': '已收到新消息，正在调整',
+      'progress.waitingConfirm': '专家模式：等你确认',
+      'progress.busy': '正在干活',
+      'progress.stepLabel': '第 {n} 步',
+
       'config.title': '专家模式',
       'config.intro': '按专家的方法做事：先完整复述需求等你确认，挖出你没说出口的需求，用专业语言重写，往深处做，并拿可检验的证据说话。',
       'config.purposeTitle': '它有什么用',
@@ -37,6 +43,10 @@ window.__ModuleLoader__.load({
       'config.purpose.deeper.desc': '说出顶级专家会做、但你没问的事：该看的一手材料、具体方法，和能证明结果正确的证据。',
       'config.purpose.evidence.title': '拿证据说话',
       'config.purpose.evidence.desc': '所有结论都给可检验的证据，不只说“已完成”。',
+      'config.purpose.progress.title': '边干边报进度',
+      'config.purpose.progress.desc': '执行时按阶段用一句话告诉你做到哪了、发现了什么、下一步做什么；若连续多步不吭声，会先被拦一下，让它先报再继续。',
+      'config.purpose.interrupt.title': '中途可以叫停或改需求',
+      'config.purpose.interrupt.desc': '执行中你发来不是纯确认的消息，它会先停下：叫停就停手一句话说明；改需求就把已确认内容和变更整合成新的整体需求重新复述等你确认；问进展就先回你一句。',
       'config.usageTitle': '怎么开启和关闭',
       'config.usage.button': '在对话输入框右侧，点「专家」按钮。',
       'config.usage.command': '也可以输入 /expert 开启，输入 /expert off 关闭；旧指令 /rigor 仍可用。',
@@ -63,6 +73,12 @@ window.__ModuleLoader__.load({
       'chip.label.on': 'Expert',
       'chip.error': 'Could not update Expert mode. Please try again.',
 
+      'progress.interrupted': 'Got your new message — stopping to handle it',
+      'progress.restatingBusy': 'Got a new message — adjusting',
+      'progress.waitingConfirm': 'Expert mode: waiting for your confirmation',
+      'progress.busy': 'Working',
+      'progress.stepLabel': 'step {n}',
+
       'config.title': 'Expert mode',
       'config.intro': 'Acts like an expert: restates the full request and waits for your confirmation first, uncovers what you did not say, rewrites it in professional terms, goes deeper, and backs claims with evidence.',
       'config.purposeTitle': 'What it does',
@@ -78,6 +94,10 @@ window.__ModuleLoader__.load({
       'config.purpose.deeper.desc': 'Mentions what a top expert would do but you did not ask: first-hand materials to read, concrete methods, and objective evidence that the result is correct.',
       'config.purpose.evidence.title': 'Back claims with evidence',
       'config.purpose.evidence.desc': 'Gives checkable evidence for every conclusion, not just "done".',
+      'config.purpose.progress.title': 'Report progress while working',
+      'config.purpose.progress.desc': 'During execution, reports in one sentence at each stage what is done, what was found, and what is next; if it stays silent for several steps, a tool call is held until it reports first.',
+      'config.purpose.interrupt.title': 'Interrupt or change the request mid-run',
+      'config.purpose.interrupt.desc': 'A new message that is not a plain confirmation stops the run first: for stop, it halts and says so; for a change, it merges the confirmed parts with the change into a new full restatement and waits for your confirmation; for a status question, it answers first.',
       'config.usageTitle': 'Turn it on or off',
       'config.usage.button': 'Click the "Expert" button on the right side of the message box.',
       'config.usage.command': 'Or type /expert to turn it on and /expert off to turn it off. The old /rigor command still works.',
@@ -335,6 +355,40 @@ window.__ModuleLoader__.load({
       }, h('span', { className: 'drg-switch-knob', 'aria-hidden': 'true' }))
     }
 
+    function ProgressDock(props) {
+      const state = props.useProjection('rigor')
+      if (!state || state.active !== true) return null
+      const t = props.t
+      let text = null
+      if (state.interrupted && state.busy) {
+        text = readText(t, 'progress.interrupted')
+      } else if (state.restating && state.busy) {
+        text = readText(t, 'progress.restatingBusy')
+      } else if (state.restating) {
+        text = readText(t, 'progress.waitingConfirm')
+      } else if (state.busy) {
+        const parts = [typeof state.progress === 'string' && state.progress !== '' ? state.progress : readText(t, 'progress.busy')]
+        if (typeof state.step === 'number' && state.step > 0) {
+          parts.push(readText(t, 'progress.stepLabel').replace('{n}', String(state.step)))
+        }
+        if (Array.isArray(state.tools) && state.tools.length > 0) {
+          parts.push(state.tools.join('、'))
+        }
+        text = parts.join(' · ')
+      }
+      if (text === null || text === '') return null
+      return h('div', {
+        className: 'drg-progress' + (state.busy ? ' drg-progress-busy' : '') + (state.interrupted ? ' drg-progress-interrupt' : ''),
+        role: 'status',
+        'aria-live': 'polite',
+        'data-dsh-expert-progress': '',
+        title: text,
+      },
+        h('span', { className: 'drg-progress-dot', 'aria-hidden': 'true' }),
+        h('span', { className: 'drg-progress-text' }, text),
+      )
+    }
+
     function ConfigSetting(props) {
       return h('div', { className: 'drg-setting' },
         h('div', { className: 'drg-setting-copy' },
@@ -387,6 +441,8 @@ window.__ModuleLoader__.load({
       const purposeItems = [
         ['config.purpose.noPatch.title', 'config.purpose.noPatch.desc'],
         ['config.purpose.restate.title', 'config.purpose.restate.desc'],
+        ['config.purpose.progress.title', 'config.purpose.progress.desc'],
+        ['config.purpose.interrupt.title', 'config.purpose.interrupt.desc'],
         ['config.purpose.hidden.title', 'config.purpose.hidden.desc'],
         ['config.purpose.terms.title', 'config.purpose.terms.desc'],
         ['config.purpose.deeper.title', 'config.purpose.deeper.desc'],
@@ -525,6 +581,45 @@ window.__ModuleLoader__.load({
 }
 .drg-chip-error {
   border-color: var(--dsw-alias-state-error-primary, #d03050);
+}
+.drg-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 10px;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 12px;
+  line-height: 20px;
+}
+.drg-progress-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary, #4d6bfe);
+  opacity: 0.55;
+}
+.drg-progress-busy .drg-progress-dot {
+  opacity: 1;
+  animation: drg-progress-pulse 1.2s ease-in-out infinite;
+}
+.drg-progress-interrupt .drg-progress-dot {
+  background: var(--dsw-alias-state-warning-primary, #d97706);
+}
+.drg-progress-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes drg-progress-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drg-progress-busy .drg-progress-dot { animation: none; }
 }
 
 .drg-config {
@@ -737,6 +832,13 @@ window.__ModuleLoader__.load({
             execute: (command) => ctx.remote.commands.execute(sessionId, command, []),
           }),
         }, RigorSwitch))
+
+        ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+          name: 'conversation.composer.dock',
+          id: 'dsh-expert-mode-progress',
+          order: 20,
+          locale: NS,
+        }, ProgressDock))
 
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',

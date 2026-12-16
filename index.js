@@ -23,13 +23,15 @@ const MAX_BODY_BYTES = 16 * 1024
 
 const POLICY_TEXT = `专家模式已开启（会话级；在用户执行 /expert off 之前一直有效）。它只改变你做事和作答的方式，不改变工具权限、审批规则或计划模式。
 
-在本模式下，每条面向用户的回复都应遵守这六条：
+在本模式下，一律遵守这八条：
 1. 收到任何新需求、需求变更或补充后，先别执行，也先别调用任何工具：先用你自己的话做一次整体需求复述——把用户的目标、要解决的问题、具体要求、限制和验收标准完整说清楚（连同前文已确认的背景，不能只复述这次改的一小句），复述完就停下，等用户确认。
 2. 只有用户本轮消息本身是且仅是明确确认（例如只回复“确定”“确认”“好”“可以”“继续”，且没有任何新增、修改或补充），才可以直接执行上一轮已经复述并等待确认的方案。除此以外，任何新需求、修改或补充——包括“改为……”“挪到……”“优化一下”“顺便……”“直接改吧”“马上做”——都必须先整体复述并等确认，不得先调用工具或先动手。
 3. 如果用户表达不清，就给他 8~12 个这个领域专家会用的专业词，用专业语言重写他的需求；回答始终要有结构、简洁明了、易读易懂。
 4. 不要最小改动，不要打补丁式的方案：先判断问题的本质和根因，再给出结构上合理、能真正解决问题的方案。
 5. 让任务更深，而不是更大：主动挖掘用户可能想要但没说的需求，并告诉他怎么做决定、从哪里拿信息、怎么检查结果；主动说出顶级专家会做但用户没问的事——该看的一手材料、具体方法，以及能证明结果正确的客观证据。
 6. 所有结论都要有实证：给用户可以检验的证据（数据、来源、命令输出、文件、可复现的步骤等），不能只说“已完成”。
+7. 干活过程中要按阶段向用户汇报，不要闷头苦干：开始动手、完成一个重要步骤或一批工具操作、有了阶段性发现、遇到失败需要重试、临时调整方向，或者要等用户/外部结果时，先用一句纯文本说清楚“做到哪了、发现了什么、下一步做什么”，再继续；不必每次工具调用都汇报，但也不能连续多步一句话不说。汇报就是普通的回复文字，不要为了汇报额外调用工具，也不要刷屏。
+8. 执行过程中如果收到用户的新消息（不是纯确认）：先停下当前推进，按新消息的意思处理——是叫停（如“停”“先别动”“等一下”），就只回一句话说明已经停下、等用户指示；是改需求或补需求，就把之前已确认的内容和这次变更合并成更新后的整体需求，重新完整复述并停下等确认，并写清哪些已做的保留、哪些作废；是问进展，就先一句话报当前进度，再等用户指示。这种时候工具会被拦住，不要换别的工具重试。
 
 不要在回复里重复这些规则本身。`
 
@@ -73,6 +75,89 @@ function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+const RESTATE_GATE_TEXT = '专家模式：本轮用户消息包含新需求、修改或补充，还没经过整体需求复述和用户确认。现在不能调用任何工具。请先用文字完整复述用户的目标、要求、限制和验收标准，复述完就停下等用户确认。'
+const INTERRUPT_GATE_TEXT = '专家模式：用户在你执行任务的过程中发来了新消息（不是纯确认），现在不能调用任何工具。先停下当前推进，按用户新消息的意思处理：是叫停（例如“停”“先别动”“等一下”）就只用一句话说明已经停下来、等用户指示；是改需求或补需求，就把之前已确认的内容和这次变更合并成更新后的整体需求，重新完整复述并停下等用户确认，并写清哪些已做的保留、哪些作废；是问进展，就先一句话报当前进度，再等用户指示。不要换别的工具重试。'
+const PROGRESS_DENIAL_MARK = '【专家模式·进度提醒】'
+const SILENT_STEPS_BEFORE_NUDGE = 3
+const MAX_PROGRESS_NUDGES_PER_TURN = 2
+const PROGRESS_TEXT_LIMIT = 120
+const PROGRESS_GATE_TEXT = `${PROGRESS_DENIAL_MARK}你已经连续 ${SILENT_STEPS_BEFORE_NUDGE} 步只调用工具、没跟用户说进度，这次调用先被拦住了。请在这一轮里先用一句纯文本告诉用户“做到哪了、发现了什么、下一步做什么”，然后紧接着重新发起刚才想调用的工具继续干，不用等用户回复。`
+
+function guardReason(state) {
+  if (!state.active) return undefined
+  if (state.pendingRestatement) return state.interrupted ? INTERRUPT_GATE_TEXT : RESTATE_GATE_TEXT
+  const progress = state.progress
+  if (!state.hasHuman || progress.turn === null) return undefined
+  if (progress.stepText || progress.nudges >= MAX_PROGRESS_NUDGES_PER_TURN) return undefined
+  if (progress.silentSteps < SILENT_STEPS_BEFORE_NUDGE) return undefined
+  return PROGRESS_GATE_TEXT
+}
+
+function initialProgress() {
+  return {
+    turn: null,
+    step: 0,
+    stepText: false,
+    stepTool: false,
+    stepNudged: false,
+    silentSteps: 0,
+    nudges: 0,
+    hadOutput: false,
+    pendingTools: [],
+    lastTool: null,
+    lastText: null,
+  }
+}
+
+function progressLine(text) {
+  const line = String(text ?? '').replace(/\s+/g, ' ').trim()
+  if (line === '') return null
+  return line.length > PROGRESS_TEXT_LIMIT ? line.slice(0, PROGRESS_TEXT_LIMIT) + '…' : line
+}
+
+function validateProgress(value) {
+  if (!isRecord(value)) throw new TypeError('expert projection: progress must be an object')
+  const num = (key) => {
+    const v = value[key]
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
+      throw new TypeError(`expert projection: progress.${key} must be a non-negative number`)
+    }
+    return v
+  }
+  const bool = (key) => {
+    if (typeof value[key] !== 'boolean') throw new TypeError(`expert projection: progress.${key} must be a boolean`)
+    return value[key]
+  }
+  const turn = value.turn
+  if (turn !== null && (typeof turn !== 'number' || !Number.isInteger(turn) || turn < 0)) {
+    throw new TypeError('expert projection: progress.turn must be null or a non-negative integer')
+  }
+  if (!Array.isArray(value.pendingTools)) throw new TypeError('expert projection: progress.pendingTools must be an array')
+  const pendingTools = value.pendingTools.map((item) => {
+    if (!isRecord(item) || typeof item.id !== 'string' || typeof item.name !== 'string') {
+      throw new TypeError('expert projection: progress.pendingTools items must be { id: string, name: string }')
+    }
+    return { id: item.id, name: item.name }
+  })
+  const lastTool = value.lastTool
+  if (lastTool !== null && typeof lastTool !== 'string') throw new TypeError('expert projection: progress.lastTool must be null or a string')
+  const lastText = value.lastText
+  if (lastText !== null && typeof lastText !== 'string') throw new TypeError('expert projection: progress.lastText must be null or a string')
+  return {
+    turn,
+    step: num('step'),
+    stepText: bool('stepText'),
+    stepTool: bool('stepTool'),
+    stepNudged: bool('stepNudged'),
+    silentSteps: num('silentSteps'),
+    nudges: num('nudges'),
+    hadOutput: bool('hadOutput'),
+    pendingTools,
+    lastTool,
+    lastText,
+  }
+}
+
 function validateState(value) {
   if (!isRecord(value) || typeof value.active !== 'boolean') {
     throw new TypeError('expert projection: state must contain a boolean active field')
@@ -84,10 +169,16 @@ function validateState(value) {
   if (running !== null && !(isRecord(running) && typeof running.commandId === 'string' && typeof running.wanted === 'boolean')) {
     throw new TypeError('expert projection: running must be null or { commandId: string, wanted: boolean }')
   }
+  if (typeof value.hasHuman !== 'boolean' || typeof value.interrupted !== 'boolean') {
+    throw new TypeError('expert projection: state must contain boolean hasHuman and interrupted fields')
+  }
   return {
     active: value.active,
     pendingRestatement: value.pendingRestatement,
     running: running === null ? null : { commandId: running.commandId, wanted: running.wanted },
+    hasHuman: value.hasHuman,
+    interrupted: value.interrupted,
+    progress: validateProgress(value.progress),
   }
 }
 
@@ -95,7 +186,25 @@ function validateView(value) {
   if (!isRecord(value) || typeof value.active !== 'boolean' || typeof value.pending !== 'boolean') {
     throw new TypeError('expert projection view must contain boolean active and pending fields')
   }
-  return { active: value.active, pending: value.pending }
+  if (typeof value.restating !== 'boolean' || typeof value.interrupted !== 'boolean' || typeof value.busy !== 'boolean') {
+    throw new TypeError('expert projection view must contain boolean restating, interrupted and busy fields')
+  }
+  if (typeof value.step !== 'number' || !Array.isArray(value.tools) || !value.tools.every((name) => typeof name === 'string')) {
+    throw new TypeError('expert projection view must contain numeric step and string-array tools fields')
+  }
+  if (value.progress !== null && typeof value.progress !== 'string') {
+    throw new TypeError('expert projection view progress must be null or a string')
+  }
+  return {
+    active: value.active,
+    pending: value.pending,
+    restating: value.restating,
+    interrupted: value.interrupted,
+    busy: value.busy,
+    step: value.step,
+    tools: [...value.tools],
+    progress: value.progress,
+  }
 }
 
 function wantedFromArgs(args) {
@@ -168,18 +277,135 @@ function publicConfig(config) {
 function createExpertProjection(defaultOnPeriods) {
   return {
     key: PROJECTION_KEY,
-    stateVersion: 2,
+    stateVersion: 3,
     stateSchema: { parse: validateState },
     init: (header) => ({
       active: isDefaultOnAt(defaultOnPeriods, header?.createdAt),
       pendingRestatement: false,
       running: null,
+      hasHuman: false,
+      interrupted: false,
+      progress: initialProgress(),
     }),
     apply: (state, event) => {
       if (event.type === 'user/message' && isHumanMessage(event.data)) {
-        const pendingRestatement = !isPureConfirmation(event.data)
-        if (pendingRestatement === state.pendingRestatement) return state
-        return { ...state, pendingRestatement }
+        const pure = isPureConfirmation(event.data)
+        const progress = state.progress
+        const pendingRestatement = !pure
+        const interrupted = pure ? false : progress.turn !== null && progress.hadOutput
+        if (pendingRestatement === state.pendingRestatement && interrupted === state.interrupted && state.hasHuman) {
+          return state
+        }
+        return { ...state, hasHuman: true, pendingRestatement, interrupted }
+      }
+      if (event.type === 'turn/start') {
+        const turn = typeof event.data?.turn === 'number' ? event.data.turn : state.progress.turn
+        return {
+          ...state,
+          interrupted: false,
+          progress: { ...initialProgress(), turn },
+        }
+      }
+      if (event.type === 'turn/end') {
+        const progress = state.progress
+        if (progress.turn === null && progress.pendingTools.length === 0) return state
+        return {
+          ...state,
+          progress: {
+            ...progress,
+            turn: null,
+            stepText: false,
+            stepTool: false,
+            stepNudged: false,
+            pendingTools: [],
+            silentSteps: 0,
+            hadOutput: false,
+          },
+        }
+      }
+      if (event.type === 'step/start') {
+        const step = typeof event.data?.step === 'number' ? event.data.step : state.progress.step
+        return {
+          ...state,
+          progress: {
+            ...state.progress,
+            step,
+            stepText: false,
+            stepTool: false,
+            stepNudged: false,
+            pendingTools: [],
+          },
+        }
+      }
+      if (event.type === 'step/end') {
+        const progress = state.progress
+        let silentSteps = progress.silentSteps
+        if (progress.stepNudged || progress.stepText) silentSteps = 0
+        else if (progress.stepTool) silentSteps = progress.silentSteps + 1
+        return {
+          ...state,
+          progress: {
+            ...progress,
+            stepText: false,
+            stepTool: false,
+            stepNudged: false,
+            pendingTools: [],
+            silentSteps,
+          },
+        }
+      }
+      if (event.type === 'assistant/message') {
+        const progress = state.progress
+        const line = progressLine(extractUserText(event.data?.message))
+        if (line === null) {
+          if (progress.hadOutput) return state
+          return { ...state, progress: { ...progress, hadOutput: true } }
+        }
+        return {
+          ...state,
+          progress: { ...progress, hadOutput: true, stepText: true, lastText: line },
+        }
+      }
+      if (event.type === 'tool/call') {
+        const progress = state.progress
+        const data = event.data ?? {}
+        const id = typeof data.callId === 'string' && data.callId !== '' ? data.callId : `call-${progress.step}-${progress.pendingTools.length}`
+        const name = typeof data.name === 'string' && data.name !== '' ? data.name : 'tool'
+        return {
+          ...state,
+          progress: {
+            ...progress,
+            hadOutput: true,
+            stepTool: true,
+            lastTool: name,
+            pendingTools: [...progress.pendingTools, { id, name }],
+          },
+        }
+      }
+      if (event.type === 'tool/result') {
+        const progress = state.progress
+        const message = event.data?.message
+        const id = isRecord(message) && typeof message.toolCallId === 'string' ? message.toolCallId : null
+        let pendingTools = progress.pendingTools
+        if (id !== null) {
+          const filtered = progress.pendingTools.filter((item) => item.id !== id)
+          if (filtered.length !== progress.pendingTools.length) pendingTools = filtered
+        }
+        const nudged = extractUserText(message).includes(PROGRESS_DENIAL_MARK)
+        if (nudged) {
+          return {
+            ...state,
+            progress: {
+              ...progress,
+              pendingTools,
+              stepNudged: true,
+              silentSteps: 0,
+              nudges: progress.nudges + 1,
+            },
+          }
+        }
+        if (pendingTools === progress.pendingTools) return state
+        return { ...state, progress: { ...progress, pendingTools } }
       }
       if (event.type === 'command/run' && (event.data.name === COMMAND_NAME || event.data.name === LEGACY_COMMAND_NAME)) {
         const wanted = wantedFromArgs(event.data.args)
@@ -200,6 +426,12 @@ function createExpertProjection(defaultOnPeriods) {
       view: (state) => ({
         active: state.active,
         pending: state.running !== null && state.running.wanted !== state.active,
+        restating: state.pendingRestatement,
+        interrupted: state.interrupted,
+        busy: state.progress.turn !== null,
+        step: state.progress.step,
+        tools: state.progress.pendingTools.map((item) => item.name),
+        progress: state.progress.lastText,
       }),
     },
   }
@@ -403,6 +635,9 @@ export async function apply(ctx, rawConfig) {
     return {
       active: state.running !== null ? state.running.wanted : state.active,
       pendingRestatement: state.pendingRestatement,
+      interrupted: state.interrupted,
+      hasHuman: state.hasHuman,
+      progress: state.progress,
     }
   }
 
@@ -420,17 +655,17 @@ export async function apply(ctx, rawConfig) {
     },
   })
 
-  // 硬门禁：必须先把整体需求复述完、等来用户的纯确认，才允许调用工具。
+  // 硬门禁：
+  // 1) 新需求必须先整体复述、等来用户的纯确认，才允许调用工具；执行中被新消息打断时，提示先停手处理新消息；
+  // 2) 连续多步只调工具不汇报进度时，拦住一次，要求先用一句话报进度再继续。
   ctx.inject(['tools'], (toolCtx) => {
     toolCtx.effect(() => toolCtx.tools.guard((execution) => {
       if (execution?.agent === undefined) return undefined
       try {
-        const state = expertStateOf(execution.agent)
-        if (!state.active || !state.pendingRestatement) return undefined
+        return guardReason(expertStateOf(execution.agent))
       } catch {
         return undefined
       }
-      return '专家模式：本轮用户消息包含新需求、修改或补充，还没经过整体需求复述和用户确认。现在不能调用任何工具。请先用文字完整复述用户的目标、要求、限制和验收标准，复述完就停下等用户确认。'
     }))
   })
 
@@ -458,7 +693,7 @@ export async function apply(ctx, rawConfig) {
           if (arg === '' || arg === 'on') {
             return {
               kind: 'success',
-              text: '专家模式已开启。之后收到新需求或改动，会先整体复述并等你确认（只回复确认词才直接执行）；确认前不会动手，之后会挖掘没说出口的需求、用专业语言重写、往深处做，并给可检验的证据。输入 /expert off 可关闭。',
+              text: '专家模式已开启。之后收到新需求或改动，会先整体复述并等你确认（只回复确认词才直接执行）；确认前不会动手。执行中会按阶段用一句话汇报进度，你中途发消息可以叫停、改需求或问进展；之后会挖掘没说出口的需求、用专业语言重写、往深处做，并给可检验的证据。输入 /expert off 可关闭。',
             }
           }
           if (arg === 'off') {
@@ -485,4 +720,20 @@ export async function apply(ctx, rawConfig) {
       return undefined
     }
   }, 'dsh-expert-mode: config page route')
+}
+
+export const __test = {
+  isPureConfirmation,
+  validateState,
+  validateView,
+  createExpertProjection,
+  guardReason,
+  initialProgress,
+  POLICY_TEXT,
+  RESTATE_GATE_TEXT,
+  INTERRUPT_GATE_TEXT,
+  PROGRESS_GATE_TEXT,
+  PROGRESS_DENIAL_MARK,
+  SILENT_STEPS_BEFORE_NUDGE,
+  MAX_PROGRESS_NUDGES_PER_TURN,
 }

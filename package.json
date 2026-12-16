@@ -1,10 +1,10 @@
 {
   "name": "dsh-plugin-expert-mode",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "license": "MIT",
   "author": "Derrick-PENG",
   "type": "module",
-  "description": "会话级的专家模式：输入框一键开关，输入框键入 /expert（旧 /rigor 兼容）。按专家方法先复述目标、挖掘隐性需求、用专业语言重写、往深处做、拿可检验的证据说话；带配置页。",
+  "description": "会话级的专家模式：输入框一键开关，输入框键入 /expert（旧 /rigor 兼容）。按专家方法先复述目标、挖掘隐性需求、用专业语言重写、往深处做、拿可检验的证据说话；执行中按阶段汇报进度，中途可叫停或改需求；带配置页。",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -14,11 +14,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/Derrick-PENG/dsh-expert-mode.git"
+    "url": "https://github.com/Derrick-PENG/dsh-plugin-expert-mode.git"
   },
-  "homepage": "https://github.com/Derrick-PENG/dsh-expert-mode#readme",
+  "homepage": "https://github.com/Derrick-PENG/dsh-plugin-expert-mode#readme",
   "bugs": {
-    "url": "https://github.com/Derrick-PENG/dsh-expert-mode/issues"
+    "url": "https://github.com/Derrick-PENG/dsh-plugin-expert-mode/issues"
   },
   "engines": {
     "dsh": "^0.3.0-rc.1"
