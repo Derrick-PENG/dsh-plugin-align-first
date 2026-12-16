@@ -1,64 +1,64 @@
-# Expert mode (dsh-plugin-expert-mode)
+# 专家模式（dsh-plugin-expert-mode）
 
-**English** | [简体中文](./README.zh.md)
+[English](./README.en.md) | **简体中文**
 
-A per-conversation "Expert mode" switch for DeepSeek Harness. When it is on, the AI works like an expert: it restates the full request and waits for your confirmation before acting, reports progress in plain sentences while it works, stops to handle a new message that arrives mid-run, digs out needs you did not say out loud, and backs every claim with checkable evidence. Each conversation has its own switch.
+给 DeepSeek Harness 加一个会话级的「专家模式」开关。打开后，AI 会按专家方法干活：先复述需求、等确认，再动手；执行中按阶段用一句话汇报进度；中途收到你的新消息先停下处理；主动挖出你没说出口的需求；拿能检验的证据说话。每个会话单独生效，互不影响。
 
-![Expert button in the message box](assets/screenshot-1.png)
+![输入框里的「专家」按钮](assets/screenshot-1.png)
 
-## What it does when on
+## 开启后会做什么
 
-The system prompt gains eight rules:
+系统提示会追加八条要求：
 
-1. On any new request, change or addition, restate the goal, requirements, constraints and acceptance criteria in full first, then stop and wait for confirmation.
-2. Only when your message is and is just a plain confirmation (such as "OK") may it proceed with the confirmed plan; anything else triggers a new full restatement first.
-3. When the request is unclear, offer 8–12 professional terms from that field, rewrite the request in professional language, and keep answers structured, concise and easy to read.
-4. No minimal fixes or patches: look at the root cause first, then give a structurally sound solution that actually solves the problem.
-5. Go deeper instead of wider: point out what a top expert would do but you did not ask — first-hand material to read, concrete methods, objective evidence — and tell you how to decide, where to get information and how to check the result.
-6. Evidence for every conclusion (data, sources, command output, files, reproducible steps), not just "done".
-7. Report progress by stage while working: at the start, after an important step or batch of tool calls, on a notable finding, on a failure that needs a retry, when changing direction, or while waiting for you or an external result — write one plain sentence saying what is done, what was found and what is next. Not every tool call, but never several steps in silence. Reports are ordinary assistant text, with no extra tool calls and no spam.
-8. A new message from you while it is working (not a plain confirmation) stops the current advance first, and is handled by its meaning: stop ("stop", "wait") → reply one sentence that it has stopped and wait for instructions; change or addition → merge the previously confirmed parts and the change into a new full restatement, say which done parts are kept and which are discarded, then wait for confirmation; status question → answer with one sentence of current progress first, then wait. Tool calls are blocked meanwhile; it must not switch to another tool to retry.
+1. 收到任何新需求、需求变更或补充，先用它自己的话完整复述目标、要求、限制和验收标准，复述完就停下等用户确认。
+2. 只有用户本条消息是且仅是明确确认（如“确定”“确认”“好”）才直接执行已确认的方案；其它情况一律先重新整体复述。
+3. 用户表达不清时，给 8～12 个该领域的专业词，用专业语言重写需求；回答保持有结构、简洁、易懂。
+4. 不做最小改动、不打补丁：先看问题本质和根因，再给结构上能真正解决问题的方案。
+5. 往深处做而不是摊大：主动说出顶级专家会做但用户没问的事——该看的一手材料、具体方法、客观证据——并告诉用户怎么决定、从哪拿信息、怎么检查结果。
+6. 所有结论都拿可检验的证据说话（数据、来源、命令输出、文件、可复现步骤），不只说“已完成”。
+7. 干活时按阶段汇报进度：开始动手、完成重要步骤或一批工具操作、有了阶段性发现、失败需要重试、临时调整方向，或要等用户/外部结果时，先用一句纯文本说清“做到哪了、发现了什么、下一步做什么”。不必每次工具调用都报，但不能连续多步一句话不说；汇报就是普通回复文字，不额外调工具、不刷屏。
+8. 执行中收到用户的新消息（不是纯确认）：先停下当前推进，按新消息的意思处理——叫停就只回一句已停下、等指示；改需求或补需求就把之前已确认的内容和这次变更合并成新的整体需求，重新完整复述并写清哪些已做的保留、哪些作废，停下等确认；问进展就先一句话报当前进度再等指示。这时工具会被拦住，不能换别的工具重试。
 
-## Hard gates
+## 硬门禁
 
-While Expert mode is on:
+专家模式开启期间：
 
-- If your latest message is not a plain confirmation, tool calls are blocked until the model has restated the full request and you have confirmed.
-- If the model makes 3 silent tool steps in a row (no plain-text progress in between), the next tool call is held once (at most 2 times per turn) with a reminder to report progress first; after that it re-issues the tool call and continues. Subagent sessions without a direct user message are exempt.
-- A status line under the message box shows the current progress sentence, step number and tools, "stopping to handle your new message", or "waiting for your confirmation". It appears only while Expert mode is on.
+- 用户最新消息不是纯确认时，工具调用会被拦住，直到模型重新完整复述并等来用户确认才放行。
+- 模型连续 3 步只调工具不吭声（中间没有纯文本进度）时，下一次工具调用会被拦住一次（每轮最多拦 2 次），要求先报一句进度；报完再接着调用工具。没有直接用户消息的子代理会话不受此限。
+- 输入框下方会显示一条状态行：当前进度那句话、第几步和在用什么工具，或“已收到你的新消息，正在停下来按你说的处理”，或“专家模式：等你确认”。只在专家模式开启时出现。
 
-Turning Expert mode off removes the rules and the gates together.
+关闭专家模式后，规则和门禁一起撤掉。
 
-## Usage
+## 用法
 
-- The "Expert" button left of the model selector toggles the mode for the current conversation.
-- Command: `/expert` or `/expert on` turns it on; `/expert off` turns it off. The old `/rigor` command still works.
-- Settings → Expert mode: make new conversations start with Expert mode on (by time periods), or hide the input button.
+- 输入框模型选择器左边的「专家」按钮：点一下开启，再点关闭，当前会话立即生效。
+- 命令：`/expert`、`/expert on` 开启；`/expert off` 关闭。旧的 `/rigor` 指令仍然可用。
+- 「设置 → 专家模式」：可以设新对话默认开启（按时间段），或隐藏输入框按钮。
 
-## Install
+## 安装
 
-- npm (recommended): add `dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add dsh-plugin-expert-mode`. A fresh release can take up to 24 hours to appear automatically; pin the version to get it now: `dsh plugin --profile <profile> add dsh-plugin-expert-mode@0.4.0`.
-- From source (needs git on this machine): enter `github:Derrick-PENG/dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add github:Derrick-PENG/dsh-plugin-expert-mode`.
-- Local folder: choose this directory in DSH → Plugins.
-- Or link it into a profile: add `"dsh-plugin-expert-mode": "link:<dir>"` to the profile's `package.json` dependencies, then enable `id: dsh-expert-mode` in the profile's `cordis.patch.yml`.
+- 推荐（npm）：在 DSH「插件」里添加插件，填 `dsh-plugin-expert-mode`；或命令行 `dsh plugin --profile <你的profile> add dsh-plugin-expert-mode`。新发布的版本约 24 小时内可能还不会自动被装到，想立刻用就写明确版本号：`dsh plugin --profile <你的profile> add dsh-plugin-expert-mode@0.4.0`。
+- 源码方式（需要本机有 git）：在 DSH「插件」里填 `github:Derrick-PENG/dsh-plugin-expert-mode`；或命令行 `dsh plugin --profile <你的profile> add github:Derrick-PENG/dsh-plugin-expert-mode`。
+- 本地目录安装：在「插件」里选择本目录。
+- 也可以直接把本目录作为本地链接插件加进 profile（`<profile>/package.json` 的 dependencies 写 `"dsh-plugin-expert-mode": "link:<目录>"`），再在 profile 的 `cordis.patch.yml` 里用 `id: dsh-expert-mode` 这一行配置启用。
 
-## Configuration
+## 配置
 
-Change it in Settings → Expert mode, or in the profile's `cordis.patch.yml`:
+在「设置 → 专家模式」里改，或直接写 profile 的 `cordis.patch.yml`：
 
 ```yaml
 - id: dsh-expert-mode
   config:
-    showInputButton: true        # show the Expert button in the message box
-    defaultOnPeriods: []         # time ranges where new conversations start with Expert mode on, [{ start, end }]; end: null means always on
+    showInputButton: true        # 是否显示输入框按钮
+    defaultOnPeriods: []         # 新对话默认开启的时间段，[{ start, end }]，end 为 null 表示一直开
 ```
 
-## Compatibility and notes
+## 兼容性与说明
 
-- Runtime: DSH 0.3.x (`engines.dsh` is `^0.3.0-rc.1`).
-- Fully local: no network calls, no data collection, no changes to tool permissions. It only adds rules to the system prompt and holds tool calls when the gates apply.
-- Icon: `icon.svg` and `assets/icon.png`.
+- 运行环境：DSH 0.3.x（`package.json` 的 `engines.dsh` 为 `^0.3.0-rc.1`）。
+- 纯本地运行：不联网、不收集数据、不改动工具权限；只向系统提示追加规则，并在门禁开启时拦截非确认轮次或长时间不报进度的工具调用。
+- 图标：`icon.svg` 与 `assets/icon.png`。
 
-## License
+## 许可
 
 MIT
