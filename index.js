@@ -10,7 +10,7 @@
  *   这样只影响对应时间段内新建的对话，旧对话不会被后来的配置改动影响。
  */
 
-export const name = 'dsh-expert-mode'
+export const name = 'dsh-plugin-expert-mode'
 export const inject = ['systemPrompt', 'sessionProjections']
 
 const PROJECTION_KEY = 'rigor'

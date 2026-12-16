@@ -1,4 +1,4 @@
-# 专家模式（dsh-expert-mode）
+# 专家模式（dsh-plugin-expert-mode）
 
 给 DeepSeek Harness 加一个会话级的「专家模式」开关。打开后，AI 会按专家方法干活：先复述需求、等确认，再动手；主动挖出没说出口的需求；拿能检验的证据说话。每个会话单独生效，互不影响。
 
@@ -25,9 +25,10 @@
 
 ## 安装
 
-- 在 DSH「插件」里添加插件，填 `github:Derrick-PENG/dsh-expert-mode`；或命令行 `dsh plugin --profile <你的profile> add github:Derrick-PENG/dsh-expert-mode`。
+- 推荐（npm）：在 DSH「插件」里添加插件，填 `dsh-plugin-expert-mode`；或命令行 `dsh plugin --profile <你的profile> add dsh-plugin-expert-mode`（插件市场里也会按 npm 包自动关联）。新发布的版本约 24 小时内可能还不会自动被装到，想立刻用就写明确版本号：`dsh plugin --profile <你的profile> add dsh-plugin-expert-mode@0.3.0`。
+- 源码方式（需要本机有 git）：在 DSH「插件」里填 `github:Derrick-PENG/dsh-expert-mode`；或命令行 `dsh plugin --profile <你的profile> add github:Derrick-PENG/dsh-expert-mode`。
 - 本地目录安装：在「插件」里选择本目录。
-- 也可以直接把本目录作为本地链接插件加进 profile（`<profile>/package.json` 的 dependencies 写 `"dsh-expert-mode": "link:<目录>"`），再在 profile 的 `cordis.patch.yml` 里启用。
+- 也可以直接把本目录作为本地链接插件加进 profile（`<profile>/package.json` 的 dependencies 写 `"dsh-plugin-expert-mode": "link:<目录>"`），再在 profile 的 `cordis.patch.yml` 里用 `id: dsh-expert-mode` 这一行配置启用。
 
 ## 配置
 
