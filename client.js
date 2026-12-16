@@ -1,0 +1,757 @@
+/**
+ * dsh-expert-mode — client half.
+ *
+ * 输入框右侧的「专家」按钮、会话状态显示，以及配置页。
+ */
+
+window.__ModuleLoader__.load({
+  id: 'dsh-expert-mode',
+  factory: (require) => {
+    const React = require('react')
+    const h = React.createElement
+    const NS = 'dsh-expert-mode'
+    const STYLE_ID = 'dsh-expert-mode-style'
+    const CONFIG_URL = '/api/dsh-expert-mode/config'
+
+    const zh = {
+      'chip.on': '专家模式：已开启，点击关闭',
+      'chip.off': '专家模式：已关闭，点击开启',
+      'chip.onPending': '专家模式：正在开启…',
+      'chip.offPending': '专家模式：正在关闭…',
+      'chip.label': '专家',
+      'chip.label.on': '专家',
+      'chip.error': '操作失败，请再试一次',
+
+      'config.title': '专家模式',
+      'config.intro': '按专家的方法做事：先完整复述需求等你确认，挖出你没说出口的需求，用专业语言重写，往深处做，并拿可检验的证据说话。',
+      'config.purposeTitle': '它有什么用',
+      'config.purpose.noPatch.title': '不做最小修补',
+      'config.purpose.noPatch.desc': '不默认最小改动、不打补丁，先看问题本质，再给结构上能真正解决问题的方案。',
+      'config.purpose.restate.title': '先复述，再动手',
+      'config.purpose.restate.desc': '收到新需求或改动，先用它自己的话完整复述目标和要解决的问题；确认前不会调用工具，只有你回复纯确认（如“确定”）才动手。',
+      'config.purpose.hidden.title': '挖出没说出口的需求',
+      'config.purpose.hidden.desc': '主动说出你真正想要但没说的需求，并告诉你：怎么决定、从哪拿信息、怎么检查结果。',
+      'config.purpose.terms.title': '用专家的话重写需求',
+      'config.purpose.terms.desc': '你表达不清时，给你 8～12 个这个领域的专业词，用专业语言重写你的需求；回答保持有结构、简洁、好懂。',
+      'config.purpose.deeper.title': '往深处做',
+      'config.purpose.deeper.desc': '说出顶级专家会做、但你没问的事：该看的一手材料、具体方法，和能证明结果正确的证据。',
+      'config.purpose.evidence.title': '拿证据说话',
+      'config.purpose.evidence.desc': '所有结论都给可检验的证据，不只说“已完成”。',
+      'config.usageTitle': '怎么开启和关闭',
+      'config.usage.button': '在对话输入框右侧，点「专家」按钮。',
+      'config.usage.command': '也可以输入 /expert 开启，输入 /expert off 关闭；旧指令 /rigor 仍可用。',
+      'config.usage.scope': '它是按对话单独开关的。一个对话开了，不影响别的对话；也不会改变你能用的功能，只是在你确认复述前先拦住工具调用。',
+      'config.settingsTitle': '设置',
+      'config.defaultOn.title': '新对话默认开启专家模式',
+      'config.defaultOn.desc': '开启后，新开的对话会自动进入专家模式；已经开始的对话不受影响，仍然可以单独关闭。',
+      'config.showButton.title': '显示输入框里的「专家」按钮',
+      'config.showButton.desc': '关闭后，输入框里不再显示这个按钮；仍然可以用 /expert 指令开关。',
+      'config.loading': '正在读取设置…',
+      'config.loadFailed': '暂时读不到设置，请点下面的按钮重试。',
+      'config.retry': '重试',
+      'config.saving': '正在保存…',
+      'config.autoSave': '改动会自动保存。',
+      'config.saveFailed': '保存失败，请再试一次。',
+    }
+
+    const en = {
+      'chip.on': 'Expert mode: on — click to turn off',
+      'chip.off': 'Expert mode: off — click to turn on',
+      'chip.onPending': 'Expert mode: turning on…',
+      'chip.offPending': 'Expert mode: turning off…',
+      'chip.label': 'Expert',
+      'chip.label.on': 'Expert',
+      'chip.error': 'Could not update Expert mode. Please try again.',
+
+      'config.title': 'Expert mode',
+      'config.intro': 'Acts like an expert: restates the full request and waits for your confirmation first, uncovers what you did not say, rewrites it in professional terms, goes deeper, and backs claims with evidence.',
+      'config.purposeTitle': 'What it does',
+      'config.purpose.noPatch.title': 'No quick patches',
+      'config.purpose.noPatch.desc': 'Does not default to the smallest change or a patch. It looks at the root cause first and proposes a structurally sound fix.',
+      'config.purpose.restate.title': 'Restate before acting',
+      'config.purpose.restate.desc': 'On any new request or change, restates the goal and the problem in full. Tools stay blocked until you reply with a plain confirmation such as "OK".',
+      'config.purpose.hidden.title': 'Uncover unspoken needs',
+      'config.purpose.hidden.desc': 'Points out what you likely want but did not say, and tells you how to decide, where to get information, and how to check the result.',
+      'config.purpose.terms.title': 'Rewrite the request in expert terms',
+      'config.purpose.terms.desc': 'When your request is unclear, offers 8–12 professional terms used by experts in that field and rewrites it in professional language; answers stay structured, concise, and easy to read.',
+      'config.purpose.deeper.title': 'Go deeper',
+      'config.purpose.deeper.desc': 'Mentions what a top expert would do but you did not ask: first-hand materials to read, concrete methods, and objective evidence that the result is correct.',
+      'config.purpose.evidence.title': 'Back claims with evidence',
+      'config.purpose.evidence.desc': 'Gives checkable evidence for every conclusion, not just "done".',
+      'config.usageTitle': 'Turn it on or off',
+      'config.usage.button': 'Click the "Expert" button on the right side of the message box.',
+      'config.usage.command': 'Or type /expert to turn it on and /expert off to turn it off. The old /rigor command still works.',
+      'config.usage.scope': 'It is switched per conversation. Turning it on here does not affect other conversations or the features you can use; it only holds tool calls until you confirm the restatement.',
+      'config.settingsTitle': 'Settings',
+      'config.defaultOn.title': 'On by default for new conversations',
+      'config.defaultOn.desc': 'New conversations start with Expert mode on. Existing conversations are unchanged and can still switch it off.',
+      'config.showButton.title': 'Show the Expert button in the message box',
+      'config.showButton.desc': 'When off, the button is hidden. You can still use /expert.',
+      'config.loading': 'Loading settings…',
+      'config.loadFailed': 'Could not load settings. Try again below.',
+      'config.retry': 'Retry',
+      'config.saving': 'Saving…',
+      'config.autoSave': 'Changes are saved automatically.',
+      'config.saveFailed': 'Could not save. Please try again.',
+    }
+
+    function normalizeConfigValue(value) {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+      return {
+        defaultOnNewSession: value.defaultOnNewSession === true,
+        showInputButton: value.showInputButton !== false,
+      }
+    }
+
+    function configErrorMessage(payload, fallback) {
+      if (payload !== null && typeof payload === 'object') {
+        if (typeof payload.message === 'string' && payload.message.trim() !== '') return payload.message
+        const error = payload.error
+        if (error !== null && typeof error === 'object' && typeof error.message === 'string' && error.message.trim() !== '') {
+          return error.message
+        }
+      }
+      return fallback
+    }
+
+    const configState = {
+      value: null,
+      loading: false,
+      error: null,
+    }
+    const configListeners = new Set()
+    let pendingLoad = null
+
+    function notifyConfig() {
+      for (const listener of configListeners) listener()
+    }
+
+    function getSnapshot() {
+      return { value: configState.value, loading: configState.loading, error: configState.error }
+    }
+
+    async function requestConfig() {
+      const response = await fetch(CONFIG_URL, {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { accept: 'application/json' },
+      })
+      let payload = null
+      try {
+        payload = await response.json()
+      } catch {
+        payload = null
+      }
+      if (!response.ok || payload === null || typeof payload !== 'object' || payload.ok !== true) {
+        throw new Error(configErrorMessage(payload, 'Could not load settings.'))
+      }
+      const value = normalizeConfigValue(payload.value)
+      if (value === null) throw new Error('Settings response was not valid.')
+      return value
+    }
+
+    function loadConfig() {
+      if (pendingLoad !== null) return pendingLoad
+      if (configState.value === null) {
+        configState.loading = true
+        notifyConfig()
+      }
+      pendingLoad = (async () => {
+        try {
+          configState.value = await requestConfig()
+          configState.error = null
+        } catch (error) {
+          configState.error = error instanceof Error ? error.message : String(error)
+        } finally {
+          configState.loading = false
+          pendingLoad = null
+          notifyConfig()
+        }
+      })()
+      return pendingLoad
+    }
+
+    async function saveConfig(next) {
+      const response = await fetch(CONFIG_URL, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+          'x-dsh-expert-mode': '1',
+        },
+        body: JSON.stringify({
+          defaultOnNewSession: next.defaultOnNewSession === true,
+          showInputButton: next.showInputButton !== false,
+        }),
+      })
+      let payload = null
+      try {
+        payload = await response.json()
+      } catch {
+        payload = null
+      }
+      if (!response.ok || payload === null || typeof payload !== 'object' || payload.ok !== true) {
+        throw new Error(configErrorMessage(payload, 'Could not save settings.'))
+      }
+      const value = normalizeConfigValue(payload.value)
+      if (value !== null) {
+        configState.value = value
+        configState.error = null
+        notifyConfig()
+      }
+      return value
+    }
+
+    function useConfig() {
+      const [snapshot, setSnapshot] = React.useState(getSnapshot)
+      React.useEffect(() => {
+        const listener = () => setSnapshot(getSnapshot())
+        configListeners.add(listener)
+        const wake = () => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+          void loadConfig()
+        }
+        window.addEventListener('focus', wake)
+        document.addEventListener('visibilitychange', wake)
+        void loadConfig()
+        return () => {
+          configListeners.delete(listener)
+          window.removeEventListener('focus', wake)
+          document.removeEventListener('visibilitychange', wake)
+        }
+      }, [])
+      return snapshot
+    }
+
+    function readText(t, key, fallback) {
+      if (typeof t === 'function') {
+        const value = t(key)
+        if (typeof value === 'string' && value !== '') return value
+      }
+      return zh[key] ?? fallback ?? key
+    }
+
+    function errorText(error) {
+      if (error instanceof Error) return String(error.message || '')
+      return String(error ?? '')
+    }
+
+    function ConfigIcon() {
+      return h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' },
+        h('path', { d: 'M12 3 4 6v6c0 4.5 3.2 7.8 8 9 4.8-1.2 8-4.5 8-9V6l-8-3Z' }),
+        h('path', { d: 'm8.7 12.1 2.2 2.2 4.4-4.7' }),
+      )
+    }
+
+    function RigorSwitch(props) {
+      const state = props.useProjection('rigor')
+      const configSnap = useConfig()
+      const [running, setRunning] = React.useState(false)
+      const [error, setError] = React.useState(null)
+      const alive = React.useRef(true)
+
+      React.useEffect(() => {
+        alive.current = true
+        return () => {
+          alive.current = false
+        }
+      }, [])
+
+      if (configSnap.value !== null && configSnap.value.showInputButton === false) return null
+
+      const active = Boolean(state?.active)
+      const pending = Boolean(state?.pending) || running
+
+      const toggle = () => {
+        if (pending || error !== null) return
+        setRunning(true)
+        const command = active ? '/expert off' : '/expert'
+        try {
+          Promise.resolve(props.execute(command)).then(
+            (reply) => {
+              if (!alive.current) return
+              setRunning(false)
+              if (reply === null || typeof reply !== 'object') {
+                setError(readText(props.t, 'chip.error'))
+                return
+              }
+              if (reply.ok === false) {
+                setError(errorText(reply.error))
+                return
+              }
+              if (reply.value === undefined) {
+                setError(readText(props.t, 'chip.error'))
+                return
+              }
+              const result = reply.value.result
+              if (result !== null && typeof result === 'object' && result.kind === 'error') {
+                setError(errorText(result.text))
+              }
+            },
+            (reason) => {
+              if (!alive.current) return
+              setRunning(false)
+              setError(errorText(reason))
+            },
+          )
+        } catch (reason) {
+          setRunning(false)
+          setError(errorText(reason))
+        }
+      }
+
+      const title = error !== null
+        ? `${readText(props.t, 'chip.error')}: ${error}`
+        : pending
+          ? readText(props.t, active ? 'chip.offPending' : 'chip.onPending')
+          : readText(props.t, active ? 'chip.on' : 'chip.off')
+
+      return h('button', {
+        type: 'button',
+        className: 'drg-chip' + (active ? ' drg-chip-on' : '') + (error !== null ? ' drg-chip-error' : ''),
+        'data-dsh-rigor-chip': '',
+        'aria-label': title,
+        title,
+        'aria-pressed': active ? 'true' : 'false',
+        disabled: pending,
+        onClick: toggle,
+      },
+        h(ConfigIcon),
+        h('span', { className: 'drg-chip-label' }, readText(props.t, active ? 'chip.label.on' : 'chip.label')),
+        h('span', { className: 'drg-chip-dot', 'aria-hidden': 'true' }),
+      )
+    }
+
+    function ConfigSwitch(props) {
+      return h('button', {
+        type: 'button',
+        role: 'switch',
+        'aria-checked': props.checked ? 'true' : 'false',
+        'aria-label': props.label,
+        className: 'drg-switch' + (props.checked ? ' drg-switch-on' : ''),
+        disabled: props.disabled,
+        onClick: props.onToggle,
+      }, h('span', { className: 'drg-switch-knob', 'aria-hidden': 'true' }))
+    }
+
+    function ConfigSetting(props) {
+      return h('div', { className: 'drg-setting' },
+        h('div', { className: 'drg-setting-copy' },
+          h('div', { className: 'drg-setting-title' }, props.label),
+          h('p', { className: 'drg-setting-desc' }, props.description),
+        ),
+        h(ConfigSwitch, {
+          label: props.label,
+          checked: props.checked,
+          disabled: props.disabled,
+          onToggle: props.onToggle,
+        }),
+      )
+    }
+
+    function RigorConfigPage(props) {
+      const t = props.t
+      const snapshot = useConfig()
+      const [saving, setSaving] = React.useState(false)
+      const [saveError, setSaveError] = React.useState(null)
+      const alive = React.useRef(true)
+      const value = snapshot.value
+      const error = snapshot.error
+
+      React.useEffect(() => {
+        alive.current = true
+        return () => {
+          alive.current = false
+        }
+      }, [])
+
+      const change = (key) => {
+        if (saving || value === null) return
+        const next = { ...value, [key]: !value[key] }
+        setSaving(true)
+        setSaveError(null)
+        Promise.resolve(saveConfig(next)).then(
+          () => {
+            if (!alive.current) return
+            setSaving(false)
+          },
+          (reason) => {
+            if (!alive.current) return
+            setSaving(false)
+            setSaveError(errorText(reason))
+          },
+        )
+      }
+
+      const purposeItems = [
+        ['config.purpose.noPatch.title', 'config.purpose.noPatch.desc'],
+        ['config.purpose.restate.title', 'config.purpose.restate.desc'],
+        ['config.purpose.hidden.title', 'config.purpose.hidden.desc'],
+        ['config.purpose.terms.title', 'config.purpose.terms.desc'],
+        ['config.purpose.deeper.title', 'config.purpose.deeper.desc'],
+        ['config.purpose.evidence.title', 'config.purpose.evidence.desc'],
+      ]
+
+      const status = saving
+        ? readText(t, 'config.saving')
+        : saveError !== null
+          ? readText(t, 'config.saveFailed')
+          : readText(t, 'config.autoSave')
+
+      return h('section', { className: 'drg-config', 'data-dsh-rigor-config': '' },
+        h('header', { className: 'drg-config-head' },
+          h('h2', { className: 'drg-config-title' }, readText(t, 'config.title')),
+          h('p', { className: 'drg-config-intro' }, readText(t, 'config.intro')),
+        ),
+        h('div', { className: 'drg-card' },
+          h('h3', { className: 'drg-card-title' }, readText(t, 'config.purposeTitle')),
+          h('ul', { className: 'drg-bullets' },
+            purposeItems.map(([titleKey, descKey]) =>
+              h('li', { key: titleKey, className: 'drg-bullet' },
+                h('span', { className: 'drg-bullet-dot', 'aria-hidden': 'true' }),
+                h('span', { className: 'drg-bullet-body' },
+                  h('strong', { className: 'drg-bullet-title' }, readText(t, titleKey)),
+                  h('span', { className: 'drg-bullet-desc' }, readText(t, descKey)),
+                ),
+              ),
+            ),
+          ),
+        ),
+        h('div', { className: 'drg-card' },
+          h('h3', { className: 'drg-card-title' }, readText(t, 'config.usageTitle')),
+          h('ul', { className: 'drg-bullets' },
+            h('li', { className: 'drg-bullet' },
+              h('span', { className: 'drg-bullet-dot', 'aria-hidden': 'true' }),
+              h('span', { className: 'drg-bullet-body' }, readText(t, 'config.usage.button')),
+            ),
+            h('li', { className: 'drg-bullet' },
+              h('span', { className: 'drg-bullet-dot', 'aria-hidden': 'true' }),
+              h('span', { className: 'drg-bullet-body' }, readText(t, 'config.usage.command')),
+            ),
+          ),
+          h('p', { className: 'drg-note' }, readText(t, 'config.usage.scope')),
+        ),
+        h('div', { className: 'drg-card' },
+          h('h3', { className: 'drg-card-title' }, readText(t, 'config.settingsTitle')),
+          value === null
+            ? error !== null
+              ? h('div', { className: 'drg-load-error' },
+                h('p', { className: 'drg-note' }, readText(t, 'config.loadFailed')),
+                h('button', {
+                  type: 'button',
+                  className: 'drg-retry',
+                  onClick: () => {
+                    void loadConfig()
+                  },
+                }, readText(t, 'config.retry')),
+              )
+              : h('p', { className: 'drg-note' }, readText(t, 'config.loading'))
+            : h('div', { className: 'drg-settings' },
+              h(ConfigSetting, {
+                label: readText(t, 'config.defaultOn.title'),
+                description: readText(t, 'config.defaultOn.desc'),
+                checked: value.defaultOnNewSession,
+                disabled: saving,
+                onToggle: () => change('defaultOnNewSession'),
+              }),
+              h(ConfigSetting, {
+                label: readText(t, 'config.showButton.title'),
+                description: readText(t, 'config.showButton.desc'),
+                checked: value.showInputButton,
+                disabled: saving,
+                onToggle: () => change('showInputButton'),
+              }),
+              h('div', {
+                className: 'drg-config-status' + (saveError !== null ? ' drg-status-error' : ''),
+                role: 'status',
+                'aria-live': 'polite',
+                title: saveError !== null ? saveError : undefined,
+              }, status),
+            ),
+        ),
+      )
+    }
+
+    function BundleConfigSeat(props) {
+      if (props.view === 'summary') return null
+      return h(RigorConfigPage, props)
+    }
+
+    const CSS = `
+.drg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #667085);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.drg-chip:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+  color: var(--dsw-alias-label-primary, #1c2733);
+}
+.drg-chip:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
+  outline-offset: 2px;
+}
+.drg-chip:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.drg-chip-on {
+  border-color: var(--dsw-alias-state-business-primary, #4d6bfe);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4d6bfe) 10%, transparent);
+  color: var(--dsw-alias-state-business-primary, #4d6bfe);
+}
+.drg-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+.drg-chip-on .drg-chip-dot {
+  opacity: 1;
+}
+.drg-chip-error {
+  border-color: var(--dsw-alias-state-error-primary, #d03050);
+}
+
+.drg-config {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 780px;
+  padding: 4px 0 16px;
+  color: var(--dsw-alias-label-primary, #1c2733);
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: left;
+}
+.drg-config * {
+  box-sizing: border-box;
+}
+.drg-config-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.drg-config-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.drg-config-intro {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.drg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.22));
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.06));
+}
+.drg-card-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+.drg-bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.drg-bullet {
+  display: grid;
+  grid-template-columns: 6px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+.drg-bullet-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary, #4d6bfe);
+}
+.drg-bullet-body {
+  display: block;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.drg-bullet-title {
+  font-weight: 600;
+}
+.drg-bullet-title + .drg-bullet-desc::before {
+  content: "：";
+}
+.drg-bullet-desc {
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+}
+.drg-note {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.drg-settings {
+  display: flex;
+  flex-direction: column;
+}
+.drg-setting {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+}
+.drg-setting + .drg-setting {
+  border-top: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.18));
+}
+.drg-setting-copy {
+  min-width: 0;
+}
+.drg-setting-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.drg-setting-desc {
+  margin: 4px 0 0;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.drg-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 24px;
+  margin-top: 2px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-line-primary, rgba(128, 128, 128, 0.32));
+  border-radius: 999px;
+  background: var(--dsw-alias-interactive-bg-default, rgba(128, 128, 128, 0.12));
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.drg-switch-on {
+  border-color: var(--dsw-alias-state-business-primary, #4d6bfe);
+  background: var(--dsw-alias-state-business-primary, #4d6bfe);
+}
+.drg-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease;
+}
+.drg-switch-on .drg-switch-knob {
+  transform: translateX(18px);
+}
+.drg-switch:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
+  outline-offset: 2px;
+}
+.drg-switch:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.drg-config-status {
+  min-height: 20px;
+  padding-top: 2px;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.drg-status-error {
+  color: var(--dsw-alias-state-error-primary, #d03050);
+}
+.drg-load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.drg-retry {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #1c2733);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.drg-retry:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+}
+`
+
+    return {
+      inject: ['slots', 'locale', 'remote', 'remote.commands'],
+      apply(ctx) {
+        ctx.locale.register(NS, { zh, en })
+
+        let style = document.getElementById(STYLE_ID)
+        if (style === null) {
+          style = document.createElement('style')
+          style.id = STYLE_ID
+          document.head.appendChild(style)
+        }
+        style.textContent = CSS
+
+        ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
+          name: 'conversation.input.right',
+          id: 'dsh-expert-mode',
+          order: 10,
+          locale: NS,
+          inject: (sessionId) => ({
+            execute: (command) => ctx.remote.commands.execute(sessionId, command, []),
+          }),
+        }, RigorSwitch))
+
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section',
+          id: 'dsh-expert-mode',
+          order: 300,
+          label: () => '专家模式',
+          locale: NS,
+        }, RigorConfigPage))
+
+        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+          name: 'plugins.bundle.config',
+          key: 'dsh-expert-mode',
+          locale: NS,
+        }, BundleConfigSeat))
+      },
+    }
+  },
+})

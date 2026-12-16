@@ -1,0 +1,59 @@
+{
+  "name": "dsh-expert-mode",
+  "version": "0.3.0",
+  "license": "MIT",
+  "author": "Derrick-PENG",
+  "type": "module",
+  "description": "会话级的专家模式：输入框一键开关，输入框键入 /expert（旧 /rigor 兼容）。按专家方法先复述目标、挖掘隐性需求、用专业语言重写、往深处做、拿可检验的证据说话；带配置页。",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "expert-mode",
+    "prompt"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Derrick-PENG/dsh-expert-mode.git"
+  },
+  "homepage": "https://github.com/Derrick-PENG/dsh-expert-mode#readme",
+  "bugs": {
+    "url": "https://github.com/Derrick-PENG/dsh-expert-mode/issues"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.1"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "assets",
+    "screenshots.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  }
+}
