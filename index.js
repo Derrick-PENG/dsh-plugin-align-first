@@ -7,8 +7,9 @@
  *
  * 配置项：
  * - showInputButton：输入框里是否显示「专家」按钮；
- * - defaultOnPeriods：新对话默认开启的时间段。开启默认时追加一段，关闭时收尾，
- *   这样只影响对应时间段内新建的对话，旧对话不会被后来的配置改动影响；
+ * - defaultOnNewSession：新对话是否一律默认开启专家模式（默认关闭）；
+ * - defaultOnWorkspaces：只在新对话默认不打开时生效的默认开启工作区名单，
+ *   按会话的工作区路径（忽略大小写、斜杠和末尾分隔符）匹配，只影响新对话；
  * - restatementGate：复述确认门禁档位（strict / readonly / off）；
  * - readonlyMaxCalls / readonlyMaxSeconds：改需求前只读放行的次数和秒数预算；
  * - queryMaxCalls / queryMaxSeconds：纯查询的只读次数和秒数预算；
@@ -20,7 +21,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 export const name = 'dsh-plugin-expert-mode'
 export const inject = ['systemPrompt', 'sessionProjections']
@@ -29,8 +30,11 @@ const PROJECTION_KEY = 'expert'
 const SECTION_NAME = 'expert:policy'
 const COMMAND_NAME = 'expert'
 const CONFIG_PATH = '/api/dsh-plugin-expert-mode/config'
+const WORKSPACES_PATH = '/api/dsh-plugin-expert-mode/workspaces'
 const WRITE_HEADER = 'x-dsh-plugin-expert-mode'
 const MAX_BODY_BYTES = 16 * 1024
+const WORKSPACE_LIST_MAX_ITEMS = 200
+const WORKSPACE_PATH_MAX_CHARS = 4096
 
 const QUERY_MARK = '【专家模式·查询】'
 const GATE_MODES = ['strict', 'readonly', 'off']
@@ -431,6 +435,7 @@ function validateState(value) {
   return {
     active: value.active,
     pendingRestatement: value.pendingRestatement,
+    restated: value.restated === true,
     running: running === null ? null : { commandId: running.commandId, wanted: running.wanted },
     hasHuman: value.hasHuman,
     interrupted: value.interrupted,
@@ -515,56 +520,71 @@ function makeUserMessage(rawInput, attachments) {
   })
 }
 
-function normalizePeriods(value) {
+function stripWrappingQuotes(value) {
+  let text = typeof value === 'string' ? value.trim() : ''
+  if (text.length >= 2) {
+    const first = text[0]
+    const last = text[text.length - 1]
+    if ((first === '"' && last === '"') || (first === "'" && last === "'")) text = text.slice(1, -1).trim()
+  }
+  return text
+}
+
+// 存给用户看的路径：去掉首尾空白和成对引号，去掉末尾分隔符（保留盘符根目录）。
+function workspaceDisplayPath(value) {
+  let text = stripWrappingQuotes(value)
+  if (text === '') return ''
+  if (text.length > 1 && /[\\/]$/.test(text) && !/^[a-zA-Z]:[\\/]$/.test(text)) text = text.replace(/[\\/]+$/, '')
+  return text
+}
+
+// 比较用的规范化路径：统一斜杠方向、去掉重复和末尾斜杠、盘符小写；Windows 路径再整体小写。
+function workspaceKey(value) {
+  let text = stripWrappingQuotes(value).replace(/\\/g, '/')
+  if (text === '') return ''
+  const unc = text.startsWith('//')
+  text = text.replace(/\/+/g, '/')
+  if (unc) text = '/' + text
+  if (text.length > 1 && text.endsWith('/') && !/^[a-zA-Z]:\/$/.test(text)) text = text.replace(/\/+$/, '')
+  if (/^[a-zA-Z]:/.test(text)) text = text[0].toLowerCase() + text.slice(1)
+  return /^[a-zA-Z]:\//.test(text) || text.startsWith('//') ? text.toLowerCase() : text
+}
+
+function normalizeWorkspaces(value) {
   if (!Array.isArray(value)) return []
-  const periods = []
+  const result = []
+  const seen = new Set()
   for (const item of value) {
-    if (!isRecord(item)) continue
-    const start = Number(item.start)
-    const rawEnd = item.end
-    const end = rawEnd === null || rawEnd === undefined ? null : Number(rawEnd)
-    if (!Number.isFinite(start)) continue
-    if (end !== null && (!Number.isFinite(end) || end <= start)) continue
-    periods.push({ start, end })
+    if (typeof item !== 'string') continue
+    const display = workspaceDisplayPath(item)
+    if (display === '' || display.includes('\0') || display.length > WORKSPACE_PATH_MAX_CHARS) continue
+    const key = workspaceKey(display)
+    if (key === '' || seen.has(key)) continue
+    seen.add(key)
+    result.push(display)
+    if (result.length >= WORKSPACE_LIST_MAX_ITEMS) break
   }
-  periods.sort((a, b) => a.start - b.start)
-
-  const merged = []
-  for (const period of periods) {
-    const previous = merged[merged.length - 1]
-    if (previous === undefined) {
-      merged.push({ ...period })
-      continue
-    }
-    if (previous.end === null) {
-      // 只允许最后一段处于开启状态；旧的未闭合段在这个新段开始时收尾。
-      previous.end = period.start
-      merged.push({ ...period })
-      continue
-    }
-    if (period.end !== null && period.end <= previous.end) continue
-    const start = Math.max(period.start, previous.end)
-    if (period.end !== null && period.end <= start) continue
-    merged.push({ start, end: period.end })
-  }
-  return merged
+  return result
 }
 
-function isDefaultOnAt(periods, at) {
-  if (!Number.isFinite(at)) return false
-  return periods.some((period) => at >= period.start && (period.end === null || at < period.end))
+function isWorkspaceDefaultOn(cwd, workspaces) {
+  const key = workspaceKey(cwd)
+  if (key === '') return false
+  return normalizeWorkspaces(workspaces).some((item) => workspaceKey(item) === key)
 }
 
-function isDefaultOnNow(periods) {
-  const last = periods[periods.length - 1]
-  return last !== undefined && last.end === null
+function defaultOnForHeader(config, header) {
+  if (config?.defaultOnNewSession === true) return true
+  const cwd = typeof header?.cwd === 'string' ? header.cwd : (typeof header?.workingDirectory === 'string' ? header.workingDirectory : '')
+  return isWorkspaceDefaultOn(cwd, config?.defaultOnWorkspaces)
 }
 
 function normalizeConfig(raw) {
   const base = isRecord(raw) ? raw : {}
   return {
     showInputButton: base.showInputButton !== false,
-    defaultOnPeriods: normalizePeriods(base.defaultOnPeriods),
+    defaultOnNewSession: base.defaultOnNewSession === true,
+    defaultOnWorkspaces: normalizeWorkspaces(base.defaultOnWorkspaces),
     restatementGate: normalizeGateMode(base.restatementGate),
     readonlyMaxCalls: normalizeInteger(base.readonlyMaxCalls, DEFAULT_READONLY_MAX_CALLS, 1, MAX_READONLY_CALLS),
     readonlyMaxSeconds: normalizeInteger(base.readonlyMaxSeconds, DEFAULT_READONLY_MAX_SECONDS, MIN_READONLY_SECONDS, MAX_READONLY_SECONDS),
@@ -578,7 +598,8 @@ function normalizeConfig(raw) {
 
 function publicConfig(config) {
   return {
-    defaultOnNewSession: isDefaultOnNow(config.defaultOnPeriods),
+    defaultOnNewSession: config.defaultOnNewSession === true,
+    defaultOnWorkspaces: normalizeWorkspaces(config.defaultOnWorkspaces),
     showInputButton: config.showInputButton !== false,
     restatementGate: config.restatementGate,
     readonlyMaxCalls: config.readonlyMaxCalls,
@@ -602,7 +623,7 @@ function normalizeInteger(value, fallback, min, max) {
   return Math.min(max, Math.max(min, Math.round(number)))
 }
 
-function createExpertProjection(defaultOnPeriods, options = {}) {
+function createExpertProjection(options = {}) {
   const liveConfig = () => options.configRef?.value ?? DEFAULT_GATE_CONFIG
   const budgetScene = (state) => budgetFor(state, liveConfig())
   return {
@@ -610,8 +631,9 @@ function createExpertProjection(defaultOnPeriods, options = {}) {
     stateVersion: 4,
     stateSchema: { parse: validateState },
     init: (header) => ({
-      active: isDefaultOnAt(defaultOnPeriods, header?.createdAt),
+      active: defaultOnForHeader(liveConfig(), header),
       pendingRestatement: false,
+      restated: false,
       running: null,
       hasHuman: false,
       interrupted: false,
@@ -630,17 +652,28 @@ function createExpertProjection(defaultOnPeriods, options = {}) {
         const busy = progress.turn !== null && progress.hadOutput
         const rawText = hasNonTextContent(event.data) ? '' : extractUserText(event.data)
         let pendingRestatement = false
+        let restated = false
         let interruptKind = 'none'
         let queryOnly = false
         let interrupted = false
         if (kind === 'pure') {
-          pendingRestatement = false
+          const needsRestatement = state.active === true
+            && state.pendingRestatement === true
+            && state.restated !== true
+            && state.queryOnly !== true
+            && (state.interruptKind === 'none' || state.interruptKind === 'change')
+          if (needsRestatement) {
+            pendingRestatement = true
+            interruptKind = state.interruptKind
+            interrupted = state.interrupted === true
+          }
         } else if (kind === 'stop') {
           pendingRestatement = true
           interruptKind = 'stop'
           interrupted = busy
         } else if (kind === 'status') {
           pendingRestatement = state.pendingRestatement
+          restated = state.restated === true
           interruptKind = 'status'
           interrupted = busy
         } else if (kind === 'question') {
@@ -654,6 +687,7 @@ function createExpertProjection(defaultOnPeriods, options = {}) {
           ...state,
           hasHuman: true,
           pendingRestatement,
+          restated,
           interruptKind,
           queryOnly,
           interrupted,
@@ -729,6 +763,7 @@ function createExpertProjection(defaultOnPeriods, options = {}) {
           return {
             ...state,
             pendingRestatement: false,
+            restated: false,
             queryOnly: true,
             interruptKind: 'none',
             interrupted: false,
@@ -737,6 +772,7 @@ function createExpertProjection(defaultOnPeriods, options = {}) {
         }
         return {
           ...state,
+          restated: state.active && state.pendingRestatement ? true : state.restated === true,
           progress: { ...progress, hadOutput: true, stepText: true, lastText: line },
         }
       }
@@ -754,6 +790,7 @@ function createExpertProjection(defaultOnPeriods, options = {}) {
         }
         return {
           ...state,
+          restated: false,
           budgetUsed,
           budgetStartedAt,
           progress: {
@@ -995,20 +1032,18 @@ async function saveConfig(pluginCtx, scoped, wanted) {
   let nextConfig
   await editor.edit(entry, (current) => {
     const base = isRecord(current) ? { ...current } : {}
-    const now = Date.now()
-    // 已经结束的时间段只影响过去，保存时顺手清掉，避免配置越积越长。
-    const periods = normalizePeriods(base.defaultOnPeriods).filter((period) => period.end === null || period.end > now)
-    const currentlyOn = isDefaultOnNow(periods)
-    if (wanted.defaultOnNewSession && !currentlyOn) {
-      periods.push({ start: now, end: null })
-    } else if (!wanted.defaultOnNewSession && currentlyOn) {
-      const last = periods[periods.length - 1]
-      periods[periods.length - 1] = { ...last, end: Math.max(now, last.start + 1) }
-    }
+    // 旧版本的时间段配置已经废弃，保存时顺手清掉。
+    delete base.defaultOnPeriods
+    const defaultOnNewSession = wanted.defaultOnNewSession === true
+    // 默认打开时工作区名单不允许编辑，保留原有名单；默认不打开时才写入新名单。
+    const defaultOnWorkspaces = defaultOnNewSession
+      ? normalizeWorkspaces(base.defaultOnWorkspaces)
+      : normalizeWorkspaces(wanted.defaultOnWorkspaces)
     nextConfig = {
       ...base,
       showInputButton: wanted.showInputButton,
-      defaultOnPeriods: periods,
+      defaultOnNewSession,
+      defaultOnWorkspaces,
       restatementGate: wanted.restatementGate,
       readonlyMaxCalls: wanted.readonlyMaxCalls,
       readonlyMaxSeconds: wanted.readonlyMaxSeconds,
@@ -1020,12 +1055,14 @@ async function saveConfig(pluginCtx, scoped, wanted) {
     }
     return nextConfig
   })
-  return publicConfig(normalizeConfig(nextConfig))
+  return normalizeConfig(nextConfig)
 }
 
 function validConfigRequest(body) {
   if (!isRecord(body)) return false
   if (typeof body.defaultOnNewSession !== 'boolean' || typeof body.showInputButton !== 'boolean') return false
+  if (!Array.isArray(body.defaultOnWorkspaces) || body.defaultOnWorkspaces.length > WORKSPACE_LIST_MAX_ITEMS) return false
+  if (!body.defaultOnWorkspaces.every((item) => typeof item === 'string' && item.trim() !== '' && !item.includes('\0') && item.length <= WORKSPACE_PATH_MAX_CHARS)) return false
   if (typeof body.restatementGate !== 'string' || !GATE_MODES.includes(body.restatementGate)) return false
   if (typeof body.deepResearch !== 'boolean') return false
   const validInteger = (value, min, max) => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
@@ -1089,6 +1126,7 @@ function makeConfigRoute(pluginCtx, scoped, configRef) {
       try {
         const saved = await saveConfig(pluginCtx, scoped, {
           defaultOnNewSession: body.defaultOnNewSession,
+          defaultOnWorkspaces: body.defaultOnWorkspaces,
           showInputButton: body.showInputButton,
           restatementGate: normalizeGateMode(body.restatementGate),
           readonlyMaxCalls: body.readonlyMaxCalls,
@@ -1099,20 +1137,8 @@ function makeConfigRoute(pluginCtx, scoped, configRef) {
           deepResearchMaxCalls: body.deepResearchMaxCalls,
           deepResearchMaxSeconds: body.deepResearchMaxSeconds,
         })
-        configRef.value = {
-          ...configRef.value,
-          showInputButton: body.showInputButton,
-          restatementGate: normalizeGateMode(body.restatementGate),
-          readonlyMaxCalls: body.readonlyMaxCalls,
-          readonlyMaxSeconds: body.readonlyMaxSeconds,
-          queryMaxCalls: body.queryMaxCalls,
-          queryMaxSeconds: body.queryMaxSeconds,
-          deepResearch: body.deepResearch,
-          deepResearchMaxCalls: body.deepResearchMaxCalls,
-          deepResearchMaxSeconds: body.deepResearchMaxSeconds,
-        }
-        const value = saved
-        writeJson(res, 200, { ok: true, value })
+        configRef.value = saved
+        writeJson(res, 200, { ok: true, value: publicConfig(saved) })
       } catch (error) {
         const code = error?.code === 'config-unavailable' ? 'config-unavailable' : 'save-failed'
         writeJson(res, code === 'config-unavailable' ? 503 : 500, {
@@ -1124,10 +1150,75 @@ function makeConfigRoute(pluginCtx, scoped, configRef) {
   }
 }
 
+// 只列出 DSH 工作区注册表里仍然存在的（没被删除的）工作区，名称沿用左栏的 title。
+function listKnownWorkspaces(registry) {
+  if (registry === undefined || registry === null || typeof registry.list !== 'function') return []
+  let entities
+  try {
+    entities = registry.list()
+  } catch {
+    return []
+  }
+  if (!Array.isArray(entities)) return []
+  const seen = new Set()
+  const workspaces = []
+  for (const workspace of entities) {
+    if (!isRecord(workspace)) continue
+    const rawPath = typeof workspace.path === 'string' ? workspace.path.trim() : ''
+    if (rawPath === '') continue
+    const key = workspaceKey(rawPath)
+    if (key === '' || seen.has(key)) continue
+    seen.add(key)
+    const title = typeof workspace.title === 'string' ? workspace.title.trim() : ''
+    const path = workspaceDisplayPath(rawPath)
+    workspaces.push({ path, name: title || basename(path) || path })
+  }
+  return workspaces
+}
+
+function makeWorkspacesRoute(pluginCtx, scoped) {
+  const fence = hostTrustFence(
+    () => readService(scoped, 'connection') ?? readService(pluginCtx, 'connection'),
+  )
+  return {
+    kind: 'prefix',
+    path: WORKSPACES_PATH,
+    handler: async (req, res) => {
+      const rejection = fence(req)
+      if (rejection !== undefined) {
+        writeJson(res, rejection, { ok: false, error: { code: 'untrusted', message: 'request rejected by host trust fence' } })
+        return
+      }
+      let path
+      try {
+        path = new URL(req.url ?? '/', 'http://dsh.internal').pathname.replace(/\/+$/, '')
+      } catch {
+        writeJson(res, 400, { ok: false, error: { code: 'bad-request', message: '请求地址无效。' } })
+        return
+      }
+      if (path !== WORKSPACES_PATH && path !== '/workspaces' && path !== '') {
+        writeJson(res, 404, { ok: false, error: { code: 'not-found', message: '找不到这个接口。' } })
+        return
+      }
+      if (String(req.method ?? 'GET').toUpperCase() !== 'GET') {
+        writeJson(res, 405, { ok: false, error: { code: 'method-not-allowed', message: '只支持读取工作区列表。' } })
+        return
+      }
+      try {
+        const registry = readService(pluginCtx, 'workspaceRegistry') ?? readService(scoped, 'workspaceRegistry')
+        const workspaces = listKnownWorkspaces(registry)
+        writeJson(res, 200, { ok: true, value: { workspaces } })
+      } catch {
+        writeJson(res, 200, { ok: true, value: { workspaces: [] } })
+      }
+    },
+  }
+}
+
 export async function apply(ctx, rawConfig) {
   const config = normalizeConfig(rawConfig)
   const configRef = { value: config }
-  const projection = await ctx.sessionProjections.register(createExpertProjection(config.defaultOnPeriods, { configRef }))
+  const projection = await ctx.sessionProjections.register(createExpertProjection({ configRef }))
 
   let workingDirectoryService = null
   try {
@@ -1323,7 +1414,18 @@ export async function apply(ctx, rawConfig) {
     const mount = (scoped) => {
       const webServer = readService(scoped, 'webServer')
       if (webServer === undefined || typeof webServer.register !== 'function') return undefined
-      return webServer.register(makeConfigRoute(ctx, scoped, configRef))
+      const routes = [
+        makeConfigRoute(ctx, scoped, configRef),
+        makeWorkspacesRoute(ctx, scoped),
+      ]
+      const disposers = routes.map((route) => webServer.register(route))
+      return () => {
+        for (const dispose of disposers) {
+          try {
+            dispose?.()
+          } catch {}
+        }
+      }
     }
     if (typeof ctx.inject === 'function') {
       return ctx.inject(['webServer'], (scoped) => mount(scoped))
@@ -1337,6 +1439,7 @@ export async function apply(ctx, rawConfig) {
 }
 
 export const __test = {
+  listKnownWorkspaces,
   isPureConfirmation,
   classifyUserMessage,
   isReadonlyToolName,
@@ -1346,6 +1449,10 @@ export const __test = {
   normalizeConfig,
   publicConfig,
   validConfigRequest,
+  normalizeWorkspaces,
+  workspaceKey,
+  isWorkspaceDefaultOn,
+  defaultOnForHeader,
   validateState,
   validateView,
   createExpertProjection,

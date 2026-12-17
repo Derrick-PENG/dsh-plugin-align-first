@@ -12,6 +12,7 @@ window.__ModuleLoader__.load({
     const NS = 'dsh-plugin-expert-mode'
     const STYLE_ID = 'dsh-plugin-expert-mode-style'
     const CONFIG_URL = '/api/dsh-plugin-expert-mode/config'
+    const WORKSPACES_URL = '/api/dsh-plugin-expert-mode/workspaces'
 
     const zh = {
       'chip.on': '专家模式：已开启，点击关闭',
@@ -50,7 +51,7 @@ window.__ModuleLoader__.load({
       'config.purpose.noPatch.title': '不做最小修补',
       'config.purpose.noPatch.desc': '不默认最小改动、不打补丁，先看问题本质，再给结构上能真正解决问题的方案。',
       'config.purpose.restate.title': '先复述，再动手',
-      'config.purpose.restate.desc': '新会话会自动读取当前工作区的 AGENTS.md、CONTEXT.md、README.md 和根目录列表；收到新需求或改动，还可以在预算内只读补充查看，再整体复述目标和要解决的问题；复述里出现你听不懂的专业术语时，会在后面用「术语说明」要点逐条简短解释；确认前不能改文件或执行命令（默认档位），只有你回复纯确认（如“确定”）才动手。只是提问或查现状时按查询预算直接只读查看并回答。',
+      'config.purpose.restate.desc': '新会话会自动读取当前工作区的 AGENTS.md、CONTEXT.md、README.md 和根目录列表；收到新需求或改动，还可以在预算内只读补充查看，再整体复述目标和要解决的问题；复述里出现你听不懂的专业术语时，会在后面用「术语说明」要点逐条简短解释；确认前不能改文件或执行命令（默认档位），只有 AI 先真正输出复述、且之后没再调工具，你回复纯确认（如“确定”）才动手；没复述时回复“继续”“确认”不会解除门禁。只是提问或查现状时按查询预算直接只读查看并回答。',
       'config.purpose.hidden.title': '挖出没说出口的需求',
       'config.purpose.hidden.desc': '主动说出你真正想要但没说的需求，并告诉你：怎么决定、从哪拿信息、怎么检查结果。',
       'config.purpose.terms.title': '用专家的话重写需求',
@@ -69,7 +70,7 @@ window.__ModuleLoader__.load({
       'config.usage.scope': '它是按对话单独开关的。一个对话开了，不影响别的对话；也不会改变你能用的功能，只是在你确认复述前拦住改文件、执行命令这类操作。关闭专家模式只撤掉复述确认这些专家规则；「边做边汇报」是全局的，关了也照常生效。',
       'config.settingsTitle': '设置',
       'config.group.general.title': '常规',
-      'config.group.general.why': '控制默认是否开启专家模式，以及输入框里是否显示按钮。',
+      'config.group.general.why': '控制默认是否开启专家模式、哪些工作区默认开启，以及输入框里是否显示按钮。',
       'config.group.new.title': '新需求或改动',
       'config.group.new.why': '新需求先只读了解项目，再复述给你确认；限制次数和时长，免得等太久。',
       'config.group.query.title': '纯查询',
@@ -77,7 +78,27 @@ window.__ModuleLoader__.load({
       'config.group.deep.title': '深度调研',
       'config.group.deep.why': '默认关闭；你明确说“先调研一下”时才用，给更大的查看预算。',
       'config.defaultOn.title': '新对话默认开启专家模式',
-      'config.defaultOn.desc': '新开的对话自动开启；已开的对话不受影响。',
+      'config.defaultOn.desc': '打开后所有新对话都开启；关闭时由下面的名单决定。',
+      'config.workspaces.title': '默认开启专家模式的工作区',
+      'config.workspaces.desc': '总开关关闭时生效：名单里的工作区新对话自动开启。',
+      'config.workspaces.disabled': '总开关已打开，名单置灰不生效；关闭后可编辑。',
+      'config.workspaces.empty': '名单为空，所有工作区的新对话都默认不打开。',
+      'config.workspaces.add': '添加工作区',
+      'config.workspaces.remove': '移除',
+      'config.workspaces.modalTitle': '选择工作区',
+      'config.workspaces.modalDesc': '勾选工作区，点「保存」生效（只列 DSH 左侧栏未删除的工作区）。',
+      'config.workspaces.cancel': '取消',
+      'config.workspaces.save': '保存',
+      'config.workspaces.close': '关闭',
+      'config.workspaces.retry': '重试',
+      'config.workspaces.loading': '正在读取工作区列表…',
+      'config.workspaces.placeholder': '输入工作区路径，例如 G:\\项目目录',
+      'config.workspaces.manualTitle': '手动填写路径',
+      'config.workspaces.manualAdd': '添加路径',
+      'config.workspaces.noOptions': '没有可勾选的工作区（DSH 左侧栏里还没有工作区），可以在下面手动填写路径添加。',
+      'config.workspaces.loadFailed': '工作区列表暂时读不到，可以在下面手动填写路径添加。',
+      'config.workspaces.invalid': '请输入工作区路径。',
+      'config.workspaces.duplicate': '这个工作区已经在列表里了。',
       'config.showButton.title': '显示输入框里的「专家」按钮',
       'config.showButton.desc': '关闭后仍可用 /expert 开关。',
       'config.gate.title': '确认前门禁',
@@ -157,7 +178,7 @@ window.__ModuleLoader__.load({
       'config.purpose.noPatch.title': 'No quick patches',
       'config.purpose.noPatch.desc': 'Does not default to the smallest change or a patch. It looks at the root cause first and proposes a structurally sound fix.',
       'config.purpose.restate.title': 'Restate before acting',
-      'config.purpose.restate.desc': 'A new conversation automatically reads the workspace AGENTS.md, CONTEXT.md, README.md and the top-level directory list; on any new request or change it may also do a bounded read-only look at current state, then restate the goal and the problem in full. If the restatement uses technical terms you may not understand, it adds a short "Term notes" bullet list explaining each term. Until you reply with a plain confirmation such as "OK", edits and commands stay blocked (in the default mode). Pure questions are answered after a read-only look under the query budget.',
+      'config.purpose.restate.desc': 'A new conversation automatically reads the workspace AGENTS.md, CONTEXT.md, README.md and the top-level directory list; on any new request or change it may also do a bounded read-only look at current state, then restate the goal and the problem in full. If the restatement uses technical terms you may not understand, it adds a short "Term notes" bullet list explaining each term. A plain confirmation such as "OK" lifts the gate only after the AI has produced the restatement without another tool call; before that, edits and commands stay blocked and words like "continue" do not unlock it (in the default mode). Pure questions are answered after a read-only look under the query budget.',
       'config.purpose.hidden.title': 'Uncover unspoken needs',
       'config.purpose.hidden.desc': 'Points out what you likely want but did not say, and tells you how to decide, where to get information, and how to check the result.',
       'config.purpose.terms.title': 'Rewrite the request in expert terms',
@@ -176,7 +197,7 @@ window.__ModuleLoader__.load({
       'config.usage.scope': 'It is switched per conversation. Turning it on here does not affect other conversations or the features you can use; it only holds edits and commands until you confirm the restatement. Turning Expert mode off removes only the expert rules such as restating and confirming; reporting progress while working is global and stays on.',
       'config.settingsTitle': 'Settings',
       'config.group.general.title': 'General',
-      'config.group.general.why': 'Controls whether Expert mode starts on and shows its message-box button.',
+      'config.group.general.why': 'Controls whether Expert mode starts on, which workspaces start on by default, and whether the message-box button is shown.',
       'config.group.new.title': 'New request or change',
       'config.group.new.why': 'A new request can look around read-only before restating for your OK; capped so you do not wait long.',
       'config.group.query.title': 'Pure query',
@@ -184,7 +205,27 @@ window.__ModuleLoader__.load({
       'config.group.deep.title': 'Deep research',
       'config.group.deep.why': 'Off by default; used only when you ask to research first, with a larger budget.',
       'config.defaultOn.title': 'On by default for new conversations',
-      'config.defaultOn.desc': 'New conversations start on; existing ones stay as they are.',
+      'config.defaultOn.desc': 'When on, all new conversations start with Expert mode on; when off, the list below decides.',
+      'config.workspaces.title': 'Workspaces where new conversations start on by default',
+      'config.workspaces.desc': 'Active only while the switch above is off: new conversations in listed workspaces start on.',
+      'config.workspaces.disabled': 'The switch above is on, so this list is muted and inactive; turn it off to edit.',
+      'config.workspaces.empty': 'The list is empty, so new conversations start off in every workspace.',
+      'config.workspaces.add': 'Add workspace',
+      'config.workspaces.remove': 'Remove',
+      'config.workspaces.modalTitle': 'Choose workspaces',
+      'config.workspaces.modalDesc': 'Check workspaces and click Save (only workspaces not deleted from the DSH sidebar are shown).',
+      'config.workspaces.cancel': 'Cancel',
+      'config.workspaces.save': 'Save',
+      'config.workspaces.close': 'Close',
+      'config.workspaces.retry': 'Retry',
+      'config.workspaces.loading': 'Loading workspaces…',
+      'config.workspaces.placeholder': 'Enter a workspace path, e.g. G:\\projects\\demo',
+      'config.workspaces.manualTitle': 'Enter a path manually',
+      'config.workspaces.manualAdd': 'Add path',
+      'config.workspaces.noOptions': 'No workspaces to check (the DSH sidebar has no workspaces yet). You can enter a path below.',
+      'config.workspaces.loadFailed': 'Could not load the workspace list. You can still enter a path below.',
+      'config.workspaces.invalid': 'Enter a workspace path.',
+      'config.workspaces.duplicate': 'This workspace is already on the list.',
       'config.showButton.title': 'Show the Expert button in the message box',
       'config.showButton.desc': 'When off, /expert still works.',
       'config.gate.title': 'Gate before confirmation',
@@ -232,6 +273,9 @@ window.__ModuleLoader__.load({
       const intOr = (input, min, max, fallback) => (Number.isInteger(input) && input >= min && input <= max ? input : fallback)
       return {
         defaultOnNewSession: value.defaultOnNewSession === true,
+        defaultOnWorkspaces: Array.isArray(value.defaultOnWorkspaces)
+          ? value.defaultOnWorkspaces.filter((item) => typeof item === 'string' && item.trim() !== '')
+          : [],
         showInputButton: value.showInputButton !== false,
         restatementGate: value.restatementGate === 'strict' || value.restatementGate === 'off' ? value.restatementGate : 'readonly',
         readonlyMaxCalls: intOr(value.readonlyMaxCalls, 1, 50, 4),
@@ -243,6 +287,28 @@ window.__ModuleLoader__.load({
         deepResearchMaxSeconds: intOr(value.deepResearchMaxSeconds, 5, 600, 300),
         version: typeof value.version === 'string' ? value.version : 'unknown',
       }
+    }
+
+    function cleanWorkspacePath(value) {
+      let text = typeof value === 'string' ? value.trim() : ''
+      if (text.length >= 2) {
+        const first = text[0]
+        const last = text[text.length - 1]
+        if ((first === '"' && last === '"') || (first === "'" && last === "'")) text = text.slice(1, -1).trim()
+      }
+      if (text.length > 1 && /[\\/]$/.test(text) && !/^[a-zA-Z]:[\\/]$/.test(text)) text = text.replace(/[\\/]+$/, '')
+      return text
+    }
+
+    function workspaceKey(value) {
+      let text = cleanWorkspacePath(value).replace(/\\/g, '/')
+      if (text === '') return ''
+      const unc = text.startsWith('//')
+      text = text.replace(/\/+/g, '/')
+      if (unc) text = '/' + text
+      if (text.length > 1 && text.endsWith('/') && !/^[a-zA-Z]:\/$/.test(text)) text = text.replace(/\/+$/, '')
+      if (/^[a-zA-Z]:/.test(text)) text = text[0].toLowerCase() + text.slice(1)
+      return /^[a-zA-Z]:\//.test(text) || text.startsWith('//') ? text.toLowerCase() : text
     }
 
     function configErrorMessage(payload, fallback) {
@@ -292,6 +358,37 @@ window.__ModuleLoader__.load({
       return value
     }
 
+    async function requestWorkspaces() {
+      const response = await fetch(WORKSPACES_URL, {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { accept: 'application/json' },
+      })
+      let payload = null
+      try {
+        payload = await response.json()
+      } catch {
+        payload = null
+      }
+      if (!response.ok || payload === null || typeof payload !== 'object' || payload.ok !== true) {
+        throw new Error(configErrorMessage(payload, 'Could not load workspaces.'))
+      }
+      const list = payload.value !== null && typeof payload.value === 'object' && Array.isArray(payload.value.workspaces)
+        ? payload.value.workspaces
+        : []
+      const result = []
+      const seen = new Set()
+      for (const item of list) {
+        if (item === null || typeof item !== 'object' || typeof item.path !== 'string' || item.path.trim() === '') continue
+        const path = cleanWorkspacePath(item.path)
+        const key = workspaceKey(path)
+        if (key === '' || seen.has(key)) continue
+        seen.add(key)
+        result.push({ path, name: typeof item.name === 'string' && item.name !== '' ? item.name : path })
+      }
+      return result
+    }
+
     function loadConfig() {
       if (pendingLoad !== null) return pendingLoad
       if (configState.value === null) {
@@ -324,6 +421,7 @@ window.__ModuleLoader__.load({
         },
         body: JSON.stringify({
           defaultOnNewSession: next.defaultOnNewSession === true,
+          defaultOnWorkspaces: Array.isArray(next.defaultOnWorkspaces) ? next.defaultOnWorkspaces : [],
           showInputButton: next.showInputButton !== false,
           restatementGate: next.restatementGate,
           readonlyMaxCalls: next.readonlyMaxCalls,
@@ -414,7 +512,8 @@ window.__ModuleLoader__.load({
       const pending = Boolean(state?.pending) || running
 
       const toggle = () => {
-        if (pending || error !== null) return
+        if (pending) return
+        if (error !== null) setError(null)
         setRunning(true)
         const command = active ? '/expert off' : '/expert'
         try {
@@ -706,6 +805,304 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function workspaceDisplayName(path) {
+      const cleaned = cleanWorkspacePath(path)
+      if (cleaned === '') return path
+      const trimmed = cleaned.replace(/[\\/]+$/, '')
+      const parts = trimmed.split(/[\\/]/).filter((part) => part !== '')
+      if (parts.length <= 1) return trimmed || cleaned
+      return parts[parts.length - 1]
+    }
+
+    function WorkspaceSetting(props) {
+      const t = props.t
+      const list = Array.isArray(props.list) ? props.list : []
+      const disabled = props.disabled === true || props.saving === true
+      const [known, setKnown] = React.useState([])
+      const [knownLoading, setKnownLoading] = React.useState(true)
+      const [knownError, setKnownError] = React.useState(false)
+      const [open, setOpen] = React.useState(false)
+      const [draft, setDraft] = React.useState([])
+      const [manual, setManual] = React.useState([])
+      const [manualInput, setManualInput] = React.useState('')
+      const [hint, setHint] = React.useState(null)
+      const alive = React.useRef(true)
+      const addButtonRef = React.useRef(null)
+      const closeButtonRef = React.useRef(null)
+
+      function loadKnown() {
+        setKnownLoading(true)
+        setKnownError(false)
+        requestWorkspaces().then(
+          (items) => {
+            if (!alive.current) return
+            setKnown(items)
+            setKnownLoading(false)
+          },
+          () => {
+            if (!alive.current) return
+            setKnownError(true)
+            setKnownLoading(false)
+          },
+        )
+      }
+
+      React.useEffect(() => {
+        alive.current = true
+        loadKnown()
+        return () => {
+          alive.current = false
+        }
+      }, [])
+
+      const options = []
+      const seen = new Set()
+      const knownByKey = new Map()
+      const addOption = (path, name) => {
+        const cleaned = cleanWorkspacePath(path)
+        const key = workspaceKey(cleaned)
+        if (key === '' || seen.has(key)) return
+        seen.add(key)
+        options.push({ path: cleaned, name: name || workspaceDisplayName(cleaned) })
+      }
+      known.forEach((item) => {
+        addOption(item.path, item.name)
+        knownByKey.set(workspaceKey(item.path), item.name)
+      })
+      manual.forEach((item) => addOption(item.path, item.name))
+
+      function restoreFocus() {
+        const button = addButtonRef.current
+        if (button && typeof button.focus === 'function') button.focus()
+      }
+
+      function closeModal() {
+        setOpen(false)
+        setManual([])
+        setManualInput('')
+        setHint(null)
+        restoreFocus()
+      }
+
+      function openModal() {
+        if (disabled) return
+        setDraft(list.map(workspaceKey).filter((key) => key !== ''))
+        setManual([])
+        setManualInput('')
+        setHint(null)
+        setOpen(true)
+        loadKnown()
+      }
+
+      React.useEffect(() => {
+        if (!open) return undefined
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation()
+            event.stopImmediatePropagation()
+            event.preventDefault()
+            closeModal()
+          }
+        }
+        window.addEventListener('keydown', onKeyDown, true)
+        const closeButton = closeButtonRef.current
+        if (closeButton && typeof closeButton.focus === 'function') closeButton.focus()
+        return () => {
+          window.removeEventListener('keydown', onKeyDown, true)
+        }
+      }, [open])
+
+      function toggleOption(key) {
+        if (disabled) return
+        setDraft((prev) => (prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]))
+        if (hint !== null) setHint(null)
+      }
+
+      function addManual() {
+        if (disabled) return
+        const path = cleanWorkspacePath(manualInput)
+        if (path === '') {
+          setHint('config.workspaces.invalid')
+          return
+        }
+        const key = workspaceKey(path)
+        const existing = options.find((item) => workspaceKey(item.path) === key)
+        if (existing) {
+          if (!draft.includes(key)) {
+            setDraft((prev) => [...prev, key])
+          } else {
+            setHint('config.workspaces.duplicate')
+            return
+          }
+          setManualInput('')
+          setHint(null)
+          return
+        }
+        setManual((prev) => [...prev, { path, name: workspaceDisplayName(path) }])
+        setDraft((prev) => (prev.includes(key) ? prev : [...prev, key]))
+        setManualInput('')
+        setHint(null)
+      }
+
+      function saveModal() {
+        if (disabled || knownLoading || knownError) return
+        const chosen = options
+          .filter((item) => draft.includes(workspaceKey(item.path)))
+          .map((item) => item.path)
+        setOpen(false)
+        setManual([])
+        setManualInput('')
+        setHint(null)
+        restoreFocus()
+        props.onSave(chosen)
+      }
+
+      return h('div', { className: 'drg-setting drg-setting-stack drg-workspaces' + (props.disabled ? ' is-muted' : '') },
+        h('div', { className: 'drg-setting-copy' },
+          h('div', { className: 'drg-setting-title' }, readText(t, 'config.workspaces.title')),
+          h('p', { className: 'drg-setting-desc' }, readText(t, 'config.workspaces.desc')),
+        ),
+        props.disabled
+          ? h('p', { className: 'drg-workspaces-note' }, readText(t, 'config.workspaces.disabled'))
+          : null,
+        h('div', { className: 'drg-workspaces-toolbar' },
+          h('button', {
+            type: 'button',
+            ref: addButtonRef,
+            className: 'drg-workspaces-addbtn',
+            disabled,
+            'aria-haspopup': 'dialog',
+            'aria-expanded': open ? 'true' : 'false',
+            onClick: openModal,
+          }, readText(t, 'config.workspaces.add')),
+        ),
+        list.length === 0
+          ? h('p', { className: 'drg-workspaces-empty' }, readText(t, 'config.workspaces.empty'))
+          : h('div', { className: 'drg-workspaces-list' },
+            list.map((item) => {
+              const key = workspaceKey(item)
+              const name = knownByKey.get(key) || workspaceDisplayName(item)
+              return h('div', { className: 'drg-workspaces-item', key },
+                h('span', { className: 'drg-workspace-name', title: name }, name),
+                h('span', { className: 'drg-workspace-path-card', title: item }, item),
+                h('button', {
+                  type: 'button',
+                  className: 'drg-workspaces-remove',
+                  disabled,
+                  'aria-label': readText(t, 'config.workspaces.remove') + ' ' + item,
+                  onClick: () => props.onRemove(item),
+                }, readText(t, 'config.workspaces.remove')),
+              )
+            }),
+          ),
+        open
+          ? h('div', {
+              className: 'drg-modal-backdrop',
+              onClick: (event) => {
+                if (event.target === event.currentTarget) closeModal()
+              },
+            },
+            h('div', {
+              className: 'drg-modal drg-workspace-modal',
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-labelledby': 'drg-workspace-dialog-title',
+            },
+              h('header', { className: 'drg-modal-head' },
+                h('h2', { id: 'drg-workspace-dialog-title', className: 'drg-modal-title' }, readText(t, 'config.workspaces.modalTitle')),
+                h('button', {
+                  type: 'button',
+                  ref: closeButtonRef,
+                  className: 'drg-modal-close',
+                  onClick: closeModal,
+                }, readText(t, 'config.workspaces.close')),
+              ),
+              h('div', { className: 'drg-modal-body drg-workspace-modal-body' },
+                h('p', { className: 'drg-workspaces-note' }, readText(t, 'config.workspaces.modalDesc')),
+                knownLoading
+                  ? h('p', { className: 'drg-workspaces-note' }, readText(t, 'config.workspaces.loading'))
+                  : null,
+                knownError
+                  ? h('div', { className: 'drg-workspaces-error-row' },
+                    h('span', { className: 'drg-workspaces-error' }, readText(t, 'config.workspaces.loadFailed')),
+                    h('button', {
+                      type: 'button',
+                      className: 'drg-workspaces-btn',
+                      onClick: loadKnown,
+                    }, readText(t, 'config.workspaces.retry')),
+                  )
+                  : null,
+                options.length === 0
+                  ? (knownLoading ? null : h('p', { className: 'drg-workspaces-note' }, readText(t, 'config.workspaces.noOptions')))
+                  : h('div', { className: 'drg-workspace-options' },
+                    options.map((option) => {
+                      const key = workspaceKey(option.path)
+                      const checked = draft.includes(key)
+                      return h('label', {
+                        key,
+                        className: 'drg-workspace-option' + (checked ? ' is-checked' : ''),
+                      },
+                        h('input', {
+                          type: 'checkbox',
+                          className: 'drg-workspace-check',
+                          checked,
+                          onChange: () => toggleOption(key),
+                        }),
+                        h('span', { className: 'drg-workspace-name', title: option.name }, option.name),
+                        h('span', { className: 'drg-workspace-path-card', title: option.path }, option.path),
+                      )
+                    }),
+                  ),
+                h('div', { className: 'drg-workspaces-manual' },
+                  h('div', { className: 'drg-workspaces-manual-title' }, readText(t, 'config.workspaces.manualTitle')),
+                  h('div', { className: 'drg-workspaces-add' },
+                    h('input', {
+                      className: 'drg-workspaces-input',
+                      type: 'text',
+                      value: manualInput,
+                      placeholder: readText(t, 'config.workspaces.placeholder'),
+                      'aria-label': readText(t, 'config.workspaces.manualTitle'),
+                      disabled,
+                      onChange: (event) => {
+                        setManualInput(event.target.value)
+                        if (hint !== null) setHint(null)
+                      },
+                      onKeyDown: (event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          addManual()
+                        }
+                      },
+                    }),
+                    h('button', {
+                      type: 'button',
+                      className: 'drg-workspaces-btn',
+                      disabled: disabled || manualInput.trim() === '',
+                      onClick: addManual,
+                    }, readText(t, 'config.workspaces.manualAdd')),
+                  ),
+                ),
+                hint !== null ? h('p', { className: 'drg-workspaces-error', role: 'status' }, readText(t, hint)) : null,
+              ),
+              h('footer', { className: 'drg-workspace-modal-foot' },
+                h('button', {
+                  type: 'button',
+                  className: 'drg-workspaces-btn',
+                  onClick: closeModal,
+                }, readText(t, 'config.workspaces.cancel')),
+                h('button', {
+                  type: 'button',
+                  className: 'drg-workspaces-btn drg-workspaces-save',
+                  disabled: disabled || knownLoading || knownError,
+                  onClick: saveModal,
+                }, readText(t, 'config.workspaces.save')),
+              ),
+            ),
+          )
+          : null,
+      )
+    }
+
     function ExpertConfigPage(props) {
       const t = props.t
       const snapshot = useConfig()
@@ -772,6 +1169,26 @@ window.__ModuleLoader__.load({
         )
       }
 
+      const saveWorkspaces = (paths) => {
+        if (saving || value === null || value.defaultOnNewSession) return
+        const next = []
+        const seen = new Set()
+        for (const raw of Array.isArray(paths) ? paths : []) {
+          const path = cleanWorkspacePath(raw)
+          const key = workspaceKey(path)
+          if (key === '' || seen.has(key)) continue
+          seen.add(key)
+          next.push(path)
+        }
+        update({ defaultOnWorkspaces: next })
+      }
+
+      const removeWorkspace = (target) => {
+        if (saving || value === null || value.defaultOnNewSession) return
+        const list = Array.isArray(value.defaultOnWorkspaces) ? value.defaultOnWorkspaces : []
+        update({ defaultOnWorkspaces: list.filter((item) => workspaceKey(item) !== workspaceKey(target)) })
+      }
+
       const purposeItems = [
         ['config.purpose.noPatch.title', 'config.purpose.noPatch.desc'],
         ['config.purpose.restate.title', 'config.purpose.restate.desc'],
@@ -834,6 +1251,14 @@ window.__ModuleLoader__.load({
                 checked: value.defaultOnNewSession,
                 disabled: saving,
                 onToggle: () => update({ defaultOnNewSession: !value.defaultOnNewSession }),
+              }),
+              h(WorkspaceSetting, {
+                t,
+                list: value.defaultOnWorkspaces,
+                disabled: value.defaultOnNewSession,
+                saving,
+                onSave: saveWorkspaces,
+                onRemove: removeWorkspace,
               }),
               h(ConfigSetting, {
                 label: readText(t, 'config.showButton.title'),
@@ -1575,6 +2000,236 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-state-error-primary, #d03050);
   font-size: 12px;
   line-height: 1.5;
+}
+.drg-workspaces {
+  gap: 8px;
+}
+.drg-workspaces-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drg-workspaces-addbtn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #1c2733);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.drg-workspaces-addbtn:hover:not(:disabled),
+.drg-workspaces-btn:hover:not(:disabled),
+.drg-workspaces-remove:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+}
+.drg-workspaces-addbtn:focus-visible,
+.drg-workspaces-btn:focus-visible,
+.drg-workspaces-remove:focus-visible,
+.drg-workspaces-input:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
+  outline-offset: 2px;
+}
+.drg-workspaces-addbtn:disabled,
+.drg-workspaces-btn:disabled,
+.drg-workspaces-remove:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.drg-workspaces-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.drg-workspaces-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #1c2733);
+  font: inherit;
+  font-size: 13px;
+}
+.drg-workspaces-btn {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #1c2733);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.drg-workspaces-save {
+  border-color: transparent;
+  background: var(--dsw-alias-state-business-primary, #4d6bfe);
+  color: #fff;
+}
+.drg-workspaces-save:hover:not(:disabled) {
+  background: var(--dsw-alias-state-business-primary, #4d6bfe);
+  opacity: 0.88;
+}
+.drg-workspaces-note,
+.drg-workspaces-empty {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.drg-workspaces-error {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary, #d03050);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.drg-workspaces-error-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.drg-workspaces-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.2));
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.04));
+}
+.drg-workspaces-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.drg-workspaces-item + .drg-workspaces-item {
+  border-top: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.16));
+}
+.drg-workspace-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary, #1c2733);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drg-workspace-path-card {
+  display: inline-block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 1px 7px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.24));
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.06));
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 11px;
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drg-workspaces-item .drg-workspace-path-card {
+  flex: 1 1 auto;
+}
+.drg-workspaces-remove {
+  flex: 0 0 auto;
+  margin-left: auto;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.drg-workspaces.is-muted {
+  opacity: 0.5;
+}
+.drg-workspace-modal {
+  width: min(560px, 100%);
+  max-height: min(82vh, 680px);
+}
+.drg-workspace-modal-body {
+  gap: 12px;
+}
+.drg-workspace-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+.drg-workspace-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.2));
+  border-radius: 8px;
+  cursor: pointer;
+}
+.drg-workspace-option:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.08));
+}
+.drg-workspace-option.is-checked {
+  border-color: var(--dsw-alias-state-business-primary, rgba(77, 107, 254, 0.55));
+  background: var(--dsw-alias-interactive-bg-selected, rgba(77, 107, 254, 0.08));
+}
+.drg-workspace-check {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--dsw-alias-state-business-primary, #4d6bfe);
+}
+.drg-workspace-option .drg-workspace-name {
+  max-width: 40%;
+}
+.drg-workspace-option .drg-workspace-path-card {
+  flex: 1 1 auto;
+}
+.drg-workspaces-manual {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.drg-workspaces-manual-title {
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.drg-workspace-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 12px 18px;
+  border-top: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.18));
+}
+@media (max-width: 560px) {
+  .drg-workspace-modal-foot {
+    padding: 12px 14px;
+  }
 }
 .drg-config-status {
   min-height: 20px;
