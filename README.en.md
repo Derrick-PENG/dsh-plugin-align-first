@@ -10,7 +10,7 @@ A per-conversation "Expert mode" switch for DeepSeek Harness. When it is on, the
 
 The system prompt gains eight rules:
 
-1. A new conversation automatically reads the workspace's project conventions and introductions (AGENTS.md, CONTEXT.md, README.md and the top-level directory list); on any new request, change or addition, it only does a bounded read-only look for missing material, then restates the goal, requirements, constraints and acceptance criteria in full, then stops and waits for confirmation. Before confirmation, edits and commands are blocked (default mode).
+1. A new conversation automatically reads the workspace's project conventions and introductions (AGENTS.md, CONTEXT.md, README.md and the top-level directory list); on any new request, change or addition, it only does a bounded read-only look for missing material, then restates the goal, requirements, constraints and acceptance criteria in full. If the restatement uses technical terms you may not understand, it adds a "Term notes" bullet list briefly explaining each term, then stops and waits for confirmation. Before confirmation, edits and commands are blocked (default mode).
 2. Only when your message is and is just a plain confirmation (such as "OK") may it proceed with the confirmed plan; anything else triggers a new full restatement first.
 3. When the request is unclear, offer 8–12 professional terms from that field, rewrite the request in professional language, and keep answers structured, concise and easy to read.
 4. No minimal fixes or patches: look at the root cause first, then give a structurally sound solution that actually solves the problem.
@@ -41,11 +41,11 @@ Turning Expert mode off removes the expert rules such as restating and confirmin
 
 - The "Expert" button left of the model selector toggles the mode for the current conversation.
 - Command: `/expert` or `/expert on` turns it on; `/expert off` turns it off; `/expert followed by your request` turns Expert mode on and sends the rest of the text to the AI as a new request for this turn.
-- Settings → Expert mode: shows the running version and current gate; settings are split into scenario cards: **General** (default-on for new conversations, show the input button), **Gate before confirmation** (block all tools / allow read-only lookup (recommended) / do not block tools), **New request or change** (read-only calls and time), **Pure query** (read-only calls and time), and **Deep research** (switch plus read-only calls and time). Each card has a compact note card under its title explaining why these settings exist in one or two short sentences. Click View details at the top right to open a dialog with What it does and How to turn it on and off. Settings changes save automatically.
+- Settings → Expert mode: shows the running version and current gate; settings are split into scenario cards: **General** (default-on for new conversations, show the input button), **Gate before confirmation** (block all tools / allow read-only lookup (recommended) / do not block tools), **New request or change** (read-only calls and time), **Pure query** (read-only calls and time), and **Deep research** (switch plus read-only calls and time). Each card has a color-highlighted compact note card under its title explaining why these settings exist in one or two short sentences. Click View details at the top right to open a dialog with What it does and How to turn it on and off. Settings changes save automatically.
 
 ## Install
 
-- npm (recommended): add `dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add dsh-plugin-expert-mode`. A fresh release can take up to 24 hours to appear automatically; pin the version to get it now: `dsh plugin --profile <profile> add dsh-plugin-expert-mode@0.7.3`.
+- npm (recommended): add `dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add dsh-plugin-expert-mode`. A fresh release can take up to 24 hours to appear automatically; pin the version to get it now: `dsh plugin --profile <profile> add dsh-plugin-expert-mode@0.7.4`.
 - From source (needs git on this machine): enter `github:Derrick-PENG/dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add github:Derrick-PENG/dsh-plugin-expert-mode`.
 - Local folder: choose this directory in DSH → Plugins.
 - Or link it into a profile: add `"dsh-plugin-expert-mode": "link:<dir>"` to the profile's `package.json` dependencies, then enable `id: dsh-plugin-expert-mode` in the profile's `cordis.patch.yml`.

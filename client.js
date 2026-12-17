@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
       'config.purpose.noPatch.title': '不做最小修补',
       'config.purpose.noPatch.desc': '不默认最小改动、不打补丁，先看问题本质，再给结构上能真正解决问题的方案。',
       'config.purpose.restate.title': '先复述，再动手',
-      'config.purpose.restate.desc': '新会话会自动读取当前工作区的 AGENTS.md、CONTEXT.md、README.md 和根目录列表；收到新需求或改动，还可以在预算内只读补充查看，再整体复述目标和要解决的问题；确认前不能改文件或执行命令（默认档位），只有你回复纯确认（如“确定”）才动手。只是提问或查现状时按查询预算直接只读查看并回答。',
+      'config.purpose.restate.desc': '新会话会自动读取当前工作区的 AGENTS.md、CONTEXT.md、README.md 和根目录列表；收到新需求或改动，还可以在预算内只读补充查看，再整体复述目标和要解决的问题；复述里出现你听不懂的专业术语时，会在后面用「术语说明」要点逐条简短解释；确认前不能改文件或执行命令（默认档位），只有你回复纯确认（如“确定”）才动手。只是提问或查现状时按查询预算直接只读查看并回答。',
       'config.purpose.hidden.title': '挖出没说出口的需求',
       'config.purpose.hidden.desc': '主动说出你真正想要但没说的需求，并告诉你：怎么决定、从哪拿信息、怎么检查结果。',
       'config.purpose.terms.title': '用专家的话重写需求',
@@ -139,7 +139,7 @@ window.__ModuleLoader__.load({
       'config.purpose.noPatch.title': 'No quick patches',
       'config.purpose.noPatch.desc': 'Does not default to the smallest change or a patch. It looks at the root cause first and proposes a structurally sound fix.',
       'config.purpose.restate.title': 'Restate before acting',
-      'config.purpose.restate.desc': 'A new conversation automatically reads the workspace AGENTS.md, CONTEXT.md, README.md and the top-level directory list; on any new request or change it may also do a bounded read-only look at current state, then restate the goal and the problem in full. Until you reply with a plain confirmation such as "OK", edits and commands stay blocked (in the default mode). Pure questions are answered after a read-only look under the query budget.',
+      'config.purpose.restate.desc': 'A new conversation automatically reads the workspace AGENTS.md, CONTEXT.md, README.md and the top-level directory list; on any new request or change it may also do a bounded read-only look at current state, then restate the goal and the problem in full. If the restatement uses technical terms you may not understand, it adds a short "Term notes" bullet list explaining each term. Until you reply with a plain confirmation such as "OK", edits and commands stay blocked (in the default mode). Pure questions are answered after a read-only look under the query budget.',
       'config.purpose.hidden.title': 'Uncover unspoken needs',
       'config.purpose.hidden.desc': 'Points out what you likely want but did not say, and tells you how to decide, where to get information, and how to check the result.',
       'config.purpose.terms.title': 'Rewrite the request in expert terms',
@@ -1265,12 +1265,14 @@ window.__ModuleLoader__.load({
 }
 .drg-why-card {
   margin: 0;
-  padding: 7px 10px;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.2));
+  padding: 7px 10px 7px 9px;
+  border: 1px solid rgba(240, 165, 0, 0.35);
+  border-left: 3px solid #f0a500;
   border-radius: 6px;
-  background: var(--dsw-alias-bg-layer-1, rgba(128, 128, 128, 0.06));
-  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  background: rgba(240, 165, 0, 0.14);
+  color: var(--dsw-alias-label-primary, #1c2733);
   font-size: 12px;
+  font-weight: 500;
   line-height: 1.5;
 }
 .drg-config-foot {
