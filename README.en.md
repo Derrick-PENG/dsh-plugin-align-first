@@ -41,11 +41,11 @@ Turning Expert mode off removes the expert rules such as restating and confirmin
 
 - The "Expert" button left of the model selector toggles the mode for the current conversation.
 - Command: `/expert` or `/expert on` turns it on; `/expert off` turns it off.
-- Settings → Expert mode: shows the running version and current gate; you can set default-on for new conversations, hide the input button, the gate before confirmation (block all tools / allow read-only lookup (recommended) / do not block tools), the read-only call and time limits for a new request or change, those for a pure query, and the deep-research switch with its call and time limits; click View details at the top right to open a dialog with What it does and How to turn it on and off. Settings changes save automatically.
+- Settings → Expert mode: shows the running version and current gate; settings are split into scenario cards: **General** (default-on for new conversations, show the input button), **Gate before confirmation** (block all tools / allow read-only lookup (recommended) / do not block tools), **New request or change** (read-only calls and time), **Pure query** (read-only calls and time), and **Deep research** (switch plus read-only calls and time). Each card starts with a "Why" note explaining why these settings exist; click View details at the top right to open a dialog with What it does and How to turn it on and off. Settings changes save automatically.
 
 ## Install
 
-- npm (recommended): add `dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add dsh-plugin-expert-mode`. A fresh release can take up to 24 hours to appear automatically; pin the version to get it now: `dsh plugin --profile <profile> add dsh-plugin-expert-mode@0.7.0`.
+- npm (recommended): add `dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add dsh-plugin-expert-mode`. A fresh release can take up to 24 hours to appear automatically; pin the version to get it now: `dsh plugin --profile <profile> add dsh-plugin-expert-mode@0.7.1`.
 - From source (needs git on this machine): enter `github:Derrick-PENG/dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add github:Derrick-PENG/dsh-plugin-expert-mode`.
 - Local folder: choose this directory in DSH → Plugins.
 - Or link it into a profile: add `"dsh-plugin-expert-mode": "link:<dir>"` to the profile's `package.json` dependencies, then enable `id: dsh-plugin-expert-mode` in the profile's `cordis.patch.yml`.

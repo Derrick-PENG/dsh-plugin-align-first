@@ -13,6 +13,7 @@
  * - readonlyMaxCalls / readonlyMaxSeconds：改需求前只读放行的次数和秒数预算；
  * - queryMaxCalls / queryMaxSeconds：纯查询的只读次数和秒数预算；
  * - deepResearch / deepResearchMaxCalls / deepResearchMaxSeconds：深度调研开关与预算。
+ * 设置页按场景分卡片（0.7.1），每张卡标注「为什么有这些配置」。
  */
 
 import { readdirSync, readFileSync, statSync } from 'node:fs'

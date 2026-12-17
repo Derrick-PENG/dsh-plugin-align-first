@@ -59,34 +59,45 @@ window.__ModuleLoader__.load({
       'config.usage.command': '也可以输入 /expert 开启，输入 /expert off 关闭。',
       'config.usage.scope': '它是按对话单独开关的。一个对话开了，不影响别的对话；也不会改变你能用的功能，只是在你确认复述前拦住改文件、执行命令这类操作。关闭专家模式只撤掉复述确认这些专家规则；「边做边汇报」是全局的，关了也照常生效。',
       'config.settingsTitle': '设置',
+      'config.whyLabel': '为什么有这些配置',
+      'config.group.general.title': '常规',
+      'config.group.general.why': '控制专家模式默认开不开，以及输入框里显不显示入口。',
+      'config.group.new.title': '新需求或改动',
+      'config.group.new.why': '收到新需求或改需求、还没复述确认时，先给一小段只读预算：够看清项目，又不会让你等太久；用完就先停下复述。',
+      'config.group.query.title': '纯查询',
+      'config.group.query.why': '只是问问题或查现状时不用等你确认，可以直接只读查看；单独给一份稍宽的预算，也照样限时限次，避免查太久。',
+      'config.group.deep.title': '深度调研',
+      'config.group.deep.why': '默认关闭，免得普通需求也花很久调研；只有你明确说“先调研一下”时，才用这份更大的预算。',
       'config.defaultOn.title': '新对话默认开启专家模式',
-      'config.defaultOn.desc': '开启后，新开的对话会自动进入专家模式；已经开始的对话不受影响，仍然可以单独关闭。',
+      'config.defaultOn.desc': '新开的对话自动开启；已开的对话不受影响。',
       'config.showButton.title': '显示输入框里的「专家」按钮',
-      'config.showButton.desc': '关闭后，输入框里不再显示这个按钮；仍然可以用 /expert 指令开关。',
-      'config.gate.title': '确认前的门禁档位',
-      'config.gate.desc': '决定还没经过复述确认时，它能做什么。只读查看只允许读文件、列目录、搜索、看图；改文件和执行命令始终会被拦。',
+      'config.showButton.desc': '关闭后仍可用 /expert 开关。',
+      'config.gate.title': '确认前门禁',
+      'config.gate.why': '避免它还没复述确认就改文件或执行命令；想先看懂项目的话，用“允许只读查看”。',
+      'config.gate.field.title': '门禁档位',
+      'config.gate.desc': '只读查看只包括读文件、列目录、搜索和看图；改文件和执行命令始终拦住。',
       'config.gate.strict': '禁止任何工具',
-      'config.gate.strict.desc': '最严格：确认前一个工具都不能调。',
+      'config.gate.strict.desc': '确认前什么工具都不能用。',
       'config.gate.readonly': '允许只读查看（推荐）',
-      'config.gate.readonly.desc': '可以先读项目约定和现状，超过预算也会被拦下，先复述。',
+      'config.gate.readonly.desc': '可在预算内只读查看，用完就停下复述。',
       'config.gate.off': '不拦工具',
-      'config.gate.off.desc': '确认前也能直接动手，只保留复述提示。',
-      'config.readonly.calls.title': '只读查看最多次数',
-      'config.readonly.calls.desc': '收到新需求或改动、还没确认复述时，一轮里最多允许的只读工具调用次数（1～50，默认 4）。',
-      'config.readonly.seconds.title': '只读查看最长秒数',
-      'config.readonly.seconds.desc': '从第一次只读调用开始计时，超过这个时间就会停下先复述（5～600 秒，默认 20）。',
-      'config.query.calls.title': '纯查询的只读查看最多次数',
-      'config.query.calls.desc': '只是提问或查项目现状时，一轮里最多允许的只读工具调用次数（1～50，默认 15）。',
-      'config.query.seconds.title': '纯查询的只读查看最长秒数',
-      'config.query.seconds.desc': '纯查询从第一次只读调用开始计时，超过这个时间就停下直接回答（5～600 秒，默认 120）。',
-      'config.deep.title': '深度调研（默认关闭）',
-      'config.deep.desc': '开启后，只有当你在消息里明确要求“先调研一下”“深入调研”这类请求时，才把本轮只读预算放宽到深度调研预算；普通需求不受影响。',
-      'config.deep.calls.title': '深度调研的只读查看最多次数',
-      'config.deep.calls.desc': '深度调研一轮里最多允许的只读工具调用次数（1～50，默认 30）。',
-      'config.deep.seconds.title': '深度调研的只读查看最长秒数',
-      'config.deep.seconds.desc': '深度调研从第一次只读调用开始计时，超过这个时间就停下复述（5～600 秒，默认 300）。',
-      'config.deep.disabledHint': '先打开「深度调研」，并且门禁档位是「允许只读查看」时才生效。',
-      'config.readonly.disabledHint': '当前档位下不生效。',
+      'config.gate.off.desc': '确认前也能调用工具，只保留复述提示。',
+      'config.readonly.calls.title': '只读调用上限',
+      'config.readonly.calls.desc': '范围 1～50，默认 4。',
+      'config.readonly.seconds.title': '只读时长上限',
+      'config.readonly.seconds.desc': '范围 5～600 秒，默认 20 秒。',
+      'config.query.calls.title': '只读调用上限',
+      'config.query.calls.desc': '范围 1～50，默认 15。',
+      'config.query.seconds.title': '只读时长上限',
+      'config.query.seconds.desc': '范围 5～600 秒，默认 120 秒。',
+      'config.deep.title': '开启深度调研',
+      'config.deep.desc': '仅在你明确要求调研时生效。',
+      'config.deep.calls.title': '只读调用上限',
+      'config.deep.calls.desc': '范围 1～50，默认 30。',
+      'config.deep.seconds.title': '只读时长上限',
+      'config.deep.seconds.desc': '范围 5～600 秒，默认 300 秒。',
+      'config.deep.disabledHint': '需先开启深度调研，且门禁选「允许只读查看」。',
+      'config.readonly.disabledHint': '门禁选「允许只读查看」时才生效。',
       'config.readonly.invalid': '请输入 1～50 的整数',
       'config.readonly.invalidSeconds': '请输入 5～600 的整数',
       'config.unit.calls': '次',
@@ -147,34 +158,45 @@ window.__ModuleLoader__.load({
       'config.usage.command': 'Or type /expert to turn it on and /expert off to turn it off.',
       'config.usage.scope': 'It is switched per conversation. Turning it on here does not affect other conversations or the features you can use; it only holds edits and commands until you confirm the restatement. Turning Expert mode off removes only the expert rules such as restating and confirming; reporting progress while working is global and stays on.',
       'config.settingsTitle': 'Settings',
+      'config.whyLabel': 'Why these settings exist',
+      'config.group.general.title': 'General',
+      'config.group.general.why': 'Controls whether Expert mode starts on and whether the message box shows its button.',
+      'config.group.new.title': 'New request or change',
+      'config.group.new.why': 'Before you confirm a new request or change, a small read-only budget lets it understand the project without making you wait; when spent, it stops to restate.',
+      'config.group.query.title': 'Pure query',
+      'config.group.query.why': 'Questions or status checks need no confirmation and can look read-only directly; a separate, slightly wider budget still caps calls and time.',
+      'config.group.deep.title': 'Deep research',
+      'config.group.deep.why': 'Off by default so normal requests stay quick; only when you explicitly ask to research first does it use this larger budget.',
       'config.defaultOn.title': 'On by default for new conversations',
-      'config.defaultOn.desc': 'New conversations start with Expert mode on. Existing conversations are unchanged and can still switch it off.',
+      'config.defaultOn.desc': 'New conversations start on; existing ones stay as they are.',
       'config.showButton.title': 'Show the Expert button in the message box',
-      'config.showButton.desc': 'When off, the button is hidden. You can still use /expert.',
+      'config.showButton.desc': 'When off, /expert still works.',
       'config.gate.title': 'Gate before confirmation',
-      'config.gate.desc': 'What it may do before you confirm the restatement. Read-only allows reading files, listing directories, searching and viewing images; edits and commands are always blocked.',
+      'config.gate.why': 'Keeps edits and commands blocked until you confirm the restatement; allow read-only lookup so it can understand the project first.',
+      'config.gate.field.title': 'Gate level',
+      'config.gate.desc': 'Read-only covers reading files, listing folders, searching and viewing images; edits and commands are always blocked.',
       'config.gate.strict': 'Block all tools',
-      'config.gate.strict.desc': 'Strictest: no tool may run before confirmation.',
+      'config.gate.strict.desc': 'No tool may run before confirmation.',
       'config.gate.readonly': 'Allow read-only lookup (recommended)',
-      'config.gate.readonly.desc': 'Can read project conventions and current state within budget, then is stopped to restate.',
+      'config.gate.readonly.desc': 'May read only within budget, then stops to restate.',
       'config.gate.off': 'Do not block tools',
-      'config.gate.off.desc': 'Can act before confirmation; only the restatement prompt remains.',
-      'config.readonly.calls.title': 'Read-only calls per round',
-      'config.readonly.calls.desc': 'Maximum read-only tool calls allowed before restatement confirmation on a new request or change (1–50, default 4).',
+      'config.gate.off.desc': 'Tools are allowed before confirmation; only the restatement prompt remains.',
+      'config.readonly.calls.title': 'Read-only call limit',
+      'config.readonly.calls.desc': 'Range 1–50, default 4.',
       'config.readonly.seconds.title': 'Read-only time limit',
-      'config.readonly.seconds.desc': 'Seconds counted from the first read-only call before it must stop and restate (5–600, default 20).',
-      'config.query.calls.title': 'Read-only calls for a pure query',
-      'config.query.calls.desc': 'Maximum read-only tool calls allowed for a question or status lookup (1–50, default 15).',
-      'config.query.seconds.title': 'Read-only time limit for a pure query',
-      'config.query.seconds.desc': 'Seconds counted from the first read-only call for a pure query, then it must answer (5–600, default 120).',
-      'config.deep.title': 'Deep research (off by default)',
-      'config.deep.desc': 'When on, only if you explicitly ask to "research first" or "investigate thoroughly" does that round get the deep-research read-only budget; normal requests are unchanged.',
-      'config.deep.calls.title': 'Deep research read-only calls',
-      'config.deep.calls.desc': 'Maximum read-only tool calls in a deep-research round (1–50, default 30).',
-      'config.deep.seconds.title': 'Deep research read-only time limit',
-      'config.deep.seconds.desc': 'Seconds counted from the first read-only call in deep research before it must restate (5–600, default 300).',
+      'config.readonly.seconds.desc': 'Range 5–600 s, default 20 s.',
+      'config.query.calls.title': 'Read-only call limit',
+      'config.query.calls.desc': 'Range 1–50, default 15.',
+      'config.query.seconds.title': 'Read-only time limit',
+      'config.query.seconds.desc': 'Range 5–600 s, default 120 s.',
+      'config.deep.title': 'Enable deep research',
+      'config.deep.desc': 'Only applies when you explicitly ask to research.',
+      'config.deep.calls.title': 'Read-only call limit',
+      'config.deep.calls.desc': 'Range 1–50, default 30.',
+      'config.deep.seconds.title': 'Read-only time limit',
+      'config.deep.seconds.desc': 'Range 5–600 s, default 300 s.',
       'config.deep.disabledHint': 'Turn on Deep research and set the gate to "Allow read-only lookup" first.',
-      'config.readonly.disabledHint': 'Not active in the current mode.',
+      'config.readonly.disabledHint': 'Only active when the gate allows read-only lookup.',
       'config.readonly.invalid': 'Enter an integer from 1 to 50',
       'config.readonly.invalidSeconds': 'Enter an integer from 5 to 600',
       'config.unit.calls': 'calls',
@@ -567,7 +589,7 @@ window.__ModuleLoader__.load({
             step: 1,
             value: draft,
             disabled: props.disabled,
-            'aria-label': props.label,
+            'aria-label': props.ariaLabel || props.label,
             'aria-invalid': invalid ? 'true' : 'false',
             className: 'drg-num-input',
             onChange: (event) => {
@@ -584,6 +606,19 @@ window.__ModuleLoader__.load({
           }),
           h('span', { className: 'drg-num-unit' }, props.unit),
         ),
+      )
+    }
+
+    function ConfigGroup(props) {
+      return h('section', { className: 'drg-card drg-settings-card' },
+        h('h3', { className: 'drg-card-title' }, props.title),
+        props.why
+          ? h('p', { className: 'drg-card-why' },
+            h('span', { className: 'drg-why-label' }, props.whyLabel),
+            h('span', { className: 'drg-why-text' }, props.why),
+          )
+          : null,
+        h('div', { className: 'drg-settings' }, props.children),
       )
     }
 
@@ -688,10 +723,10 @@ window.__ModuleLoader__.load({
             onClick: () => setHelpOpen(true),
           }, readText(t, 'config.help.open')),
         ),
-        h('div', { className: 'drg-card' },
-          h('h3', { className: 'drg-card-title' }, readText(t, 'config.settingsTitle')),
-          value === null
-            ? error !== null
+        value === null
+          ? h('div', { className: 'drg-card' },
+            h('h3', { className: 'drg-card-title' }, readText(t, 'config.settingsTitle')),
+            error !== null
               ? h('div', { className: 'drg-load-error' },
                 h('p', { className: 'drg-note' }, readText(t, 'config.loadFailed')),
                 h('button', {
@@ -702,8 +737,14 @@ window.__ModuleLoader__.load({
                   },
                 }, readText(t, 'config.retry')),
               )
-              : h('p', { className: 'drg-note' }, readText(t, 'config.loading'))
-            : h('div', { className: 'drg-settings' },
+              : h('p', { className: 'drg-note' }, readText(t, 'config.loading')),
+          )
+          : h('div', { className: 'drg-settings-cards' },
+            h(ConfigGroup, {
+              title: readText(t, 'config.group.general.title'),
+              why: readText(t, 'config.group.general.why'),
+              whyLabel: readText(t, 'config.whyLabel'),
+            },
               h(ConfigSetting, {
                 label: readText(t, 'config.defaultOn.title'),
                 description: readText(t, 'config.defaultOn.desc'),
@@ -718,13 +759,19 @@ window.__ModuleLoader__.load({
                 disabled: saving,
                 onToggle: () => update({ showInputButton: !value.showInputButton }),
               }),
+            ),
+            h(ConfigGroup, {
+              title: readText(t, 'config.gate.title'),
+              why: readText(t, 'config.gate.why'),
+              whyLabel: readText(t, 'config.whyLabel'),
+            },
               h('div', { className: 'drg-setting drg-setting-stack' },
                 h('div', { className: 'drg-setting-copy' },
-                  h('div', { className: 'drg-setting-title' }, readText(t, 'config.gate.title')),
+                  h('div', { className: 'drg-setting-title' }, readText(t, 'config.gate.field.title')),
                   h('p', { className: 'drg-setting-desc' }, readText(t, 'config.gate.desc')),
                 ),
                 h(ConfigSegmented, {
-                  label: readText(t, 'config.gate.title'),
+                  label: readText(t, 'config.gate.field.title'),
                   value: value.restatementGate,
                   disabled: saving,
                   options: [
@@ -735,9 +782,16 @@ window.__ModuleLoader__.load({
                   onChange: (next) => update({ restatementGate: next }),
                 }),
               ),
+            ),
+            h(ConfigGroup, {
+              title: readText(t, 'config.group.new.title'),
+              why: readText(t, 'config.group.new.why'),
+              whyLabel: readText(t, 'config.whyLabel'),
+            },
               h(ConfigNumberSetting, {
                 t,
                 label: readText(t, 'config.readonly.calls.title'),
+                ariaLabel: readText(t, 'config.group.new.title') + ' · ' + readText(t, 'config.readonly.calls.title'),
                 description: readText(t, 'config.readonly.calls.desc'),
                 invalidText: readText(t, 'config.readonly.invalid'),
                 value: value.readonlyMaxCalls,
@@ -750,6 +804,7 @@ window.__ModuleLoader__.load({
               h(ConfigNumberSetting, {
                 t,
                 label: readText(t, 'config.readonly.seconds.title'),
+                ariaLabel: readText(t, 'config.group.new.title') + ' · ' + readText(t, 'config.readonly.seconds.title'),
                 description: readText(t, 'config.readonly.seconds.desc'),
                 invalidText: readText(t, 'config.readonly.invalidSeconds'),
                 value: value.readonlyMaxSeconds,
@@ -759,9 +814,16 @@ window.__ModuleLoader__.load({
                 disabled: saving || value.restatementGate !== 'readonly',
                 onCommit: (number) => update({ readonlyMaxSeconds: number }),
               }),
+            ),
+            h(ConfigGroup, {
+              title: readText(t, 'config.group.query.title'),
+              why: readText(t, 'config.group.query.why'),
+              whyLabel: readText(t, 'config.whyLabel'),
+            },
               h(ConfigNumberSetting, {
                 t,
                 label: readText(t, 'config.query.calls.title'),
+                ariaLabel: readText(t, 'config.group.query.title') + ' · ' + readText(t, 'config.query.calls.title'),
                 description: readText(t, 'config.query.calls.desc'),
                 invalidText: readText(t, 'config.readonly.invalid'),
                 value: value.queryMaxCalls,
@@ -774,6 +836,7 @@ window.__ModuleLoader__.load({
               h(ConfigNumberSetting, {
                 t,
                 label: readText(t, 'config.query.seconds.title'),
+                ariaLabel: readText(t, 'config.group.query.title') + ' · ' + readText(t, 'config.query.seconds.title'),
                 description: readText(t, 'config.query.seconds.desc'),
                 invalidText: readText(t, 'config.readonly.invalidSeconds'),
                 value: value.queryMaxSeconds,
@@ -783,6 +846,12 @@ window.__ModuleLoader__.load({
                 disabled: saving,
                 onCommit: (number) => update({ queryMaxSeconds: number }),
               }),
+            ),
+            h(ConfigGroup, {
+              title: readText(t, 'config.group.deep.title'),
+              why: readText(t, 'config.group.deep.why'),
+              whyLabel: readText(t, 'config.whyLabel'),
+            },
               h(ConfigSetting, {
                 label: readText(t, 'config.deep.title'),
                 description: readText(t, 'config.deep.desc'),
@@ -793,6 +862,7 @@ window.__ModuleLoader__.load({
               h(ConfigNumberSetting, {
                 t,
                 label: readText(t, 'config.deep.calls.title'),
+                ariaLabel: readText(t, 'config.group.deep.title') + ' · ' + readText(t, 'config.deep.calls.title'),
                 description: readText(t, 'config.deep.calls.desc'),
                 disabledHint: readText(t, 'config.deep.disabledHint'),
                 invalidText: readText(t, 'config.readonly.invalid'),
@@ -806,6 +876,7 @@ window.__ModuleLoader__.load({
               h(ConfigNumberSetting, {
                 t,
                 label: readText(t, 'config.deep.seconds.title'),
+                ariaLabel: readText(t, 'config.group.deep.title') + ' · ' + readText(t, 'config.deep.seconds.title'),
                 description: readText(t, 'config.deep.seconds.desc'),
                 disabledHint: readText(t, 'config.deep.disabledHint'),
                 invalidText: readText(t, 'config.readonly.invalidSeconds'),
@@ -816,6 +887,8 @@ window.__ModuleLoader__.load({
                 disabled: saving || !value.deepResearch || value.restatementGate !== 'readonly',
                 onCommit: (number) => update({ deepResearchMaxSeconds: number }),
               }),
+            ),
+            h('div', { className: 'drg-config-foot' },
               h('div', {
                 className: 'drg-config-summary',
                 title: readText(t, 'config.version.label') + ' v' + value.version + ' · ' + readText(t, 'config.gate.current') + '：' + readText(t, 'config.gate.' + value.restatementGate),
@@ -829,7 +902,7 @@ window.__ModuleLoader__.load({
                 title: saveError !== null ? saveError : undefined,
               }, status),
             ),
-        ),
+          ),
         helpOpen
           ? h('div', {
               className: 'drg-modal-backdrop',
@@ -1193,6 +1266,36 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-secondary, #5a6c7d);
   font-size: 13px;
   line-height: 1.65;
+}
+.drg-settings-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.drg-settings-card {
+  gap: 8px;
+}
+.drg-card-why {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.drg-why-label {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 999px;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 11px;
+  line-height: 1.6;
+  vertical-align: 1px;
+}
+.drg-config-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .drg-settings {
   display: flex;
