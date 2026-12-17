@@ -40,12 +40,12 @@
 ## 用法
 
 - 输入框模型选择器左边的「专家」按钮：点一下开启，再点关闭，当前会话立即生效。
-- 命令：`/expert`、`/expert on` 开启；`/expert off` 关闭。
-- 「设置 → 专家模式」：显示当前运行版本和当前门禁档位；设置按场景分卡片：**常规**（新对话默认开启、显示输入框按钮）、**确认前门禁**（禁止任何工具 / 允许只读查看（推荐）/ 不拦工具）、**新需求或改动**（只读次数和秒数）、**纯查询**（只读次数和秒数）、**深度调研**（开关和只读次数、秒数）。每张卡上方都标了「为什么」有这些配置；点右上角「查看说明」可在弹层里看「它有什么用」和「怎么开启和关闭」。设置改动会自动保存。
+- 命令：`/expert`、`/expert on` 开启；`/expert off` 关闭；`/expert 后面直接跟需求` 会开启专家模式，并把后面的文字作为本轮新需求交给 AI。
+- 「设置 → 专家模式」：显示当前运行版本和当前门禁档位；设置按场景分卡片：**常规**（新对话默认开启、显示输入框按钮）、**确认前门禁**（禁止任何工具 / 允许只读查看（推荐）/ 不拦工具）、**新需求或改动**（只读次数和秒数）、**纯查询**（只读次数和秒数）、**深度调研**（开关和只读次数、秒数）。每张卡标题右侧有带圈的小问号，鼠标悬浮（或键盘聚焦）时用气泡显示「为什么有这些配置」；点右上角「查看说明」可在弹层里看「它有什么用」和「怎么开启和关闭」。设置改动会自动保存。
 
 ## 安装
 
-- 推荐（npm）：在 DSH「插件」里添加插件，填 `dsh-plugin-expert-mode`；或命令行 `dsh plugin --profile <你的profile> add dsh-plugin-expert-mode`。新发布的版本约 24 小时内可能还不会自动被装到，想立刻用就写明确版本号：`dsh plugin --profile <你的profile> add dsh-plugin-expert-mode@0.7.1`。
+- 推荐（npm）：在 DSH「插件」里添加插件，填 `dsh-plugin-expert-mode`；或命令行 `dsh plugin --profile <你的profile> add dsh-plugin-expert-mode`。新发布的版本约 24 小时内可能还不会自动被装到，想立刻用就写明确版本号：`dsh plugin --profile <你的profile> add dsh-plugin-expert-mode@0.7.2`。
 - 源码方式（需要本机有 git）：在 DSH「插件」里填 `github:Derrick-PENG/dsh-plugin-expert-mode`；或命令行 `dsh plugin --profile <你的profile> add github:Derrick-PENG/dsh-plugin-expert-mode`。
 - 本地目录安装：在「插件」里选择本目录。
 - 也可以直接把本目录作为本地链接插件加进 profile（`<profile>/package.json` 的 dependencies 写 `"dsh-plugin-expert-mode": "link:<目录>"`），再在 profile 的 `cordis.patch.yml` 里用 `id: dsh-plugin-expert-mode` 这一行配置启用。

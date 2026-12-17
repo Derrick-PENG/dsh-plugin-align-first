@@ -56,7 +56,7 @@ window.__ModuleLoader__.load({
       'config.purpose.interrupt.desc': '执行中你发来不是纯确认的消息，它会先停下：叫停就停手一句话说明，之后回复“继续”才接着做；改需求就把已确认内容和变更整合成新的整体需求重新复述等你确认；问进展或只提问就先只读查看并回你一句。',
       'config.usageTitle': '怎么开启和关闭',
       'config.usage.button': '在对话输入框右侧，点「专家」按钮。',
-      'config.usage.command': '也可以输入 /expert 开启，输入 /expert off 关闭。',
+      'config.usage.command': '也可以输入 /expert 开启，/expert off 关闭，或直接输入 /expert 后面跟需求，把需求交给 AI。',
       'config.usage.scope': '它是按对话单独开关的。一个对话开了，不影响别的对话；也不会改变你能用的功能，只是在你确认复述前拦住改文件、执行命令这类操作。关闭专家模式只撤掉复述确认这些专家规则；「边做边汇报」是全局的，关了也照常生效。',
       'config.settingsTitle': '设置',
       'config.whyLabel': '为什么有这些配置',
@@ -155,7 +155,7 @@ window.__ModuleLoader__.load({
       'config.purpose.interrupt.desc': 'A new message that is not a plain confirmation stops the run first: for stop, it halts and says so, and resumes only when you say "continue"; for a change, it merges the confirmed parts with the change into a new full restatement and waits for your confirmation; for a status or other question, it looks read-only and answers first.',
       'config.usageTitle': 'Turn it on or off',
       'config.usage.button': 'Click the "Expert" button on the right side of the message box.',
-      'config.usage.command': 'Or type /expert to turn it on and /expert off to turn it off.',
+      'config.usage.command': 'Or type /expert to turn it on, /expert off to turn it off, or /expert followed by your request to send it to the AI.',
       'config.usage.scope': 'It is switched per conversation. Turning it on here does not affect other conversations or the features you can use; it only holds edits and commands until you confirm the restatement. Turning Expert mode off removes only the expert rules such as restating and confirming; reporting progress while working is global and stays on.',
       'config.settingsTitle': 'Settings',
       'config.whyLabel': 'Why these settings exist',
@@ -610,14 +610,25 @@ window.__ModuleLoader__.load({
     }
 
     function ConfigGroup(props) {
+      const [tipOpen, setTipOpen] = React.useState(false)
+      const tip = props.why
+        ? (props.whyLabel ? props.whyLabel + '：' : '') + props.why
+        : ''
       return h('section', { className: 'drg-card drg-settings-card' },
-        h('h3', { className: 'drg-card-title' }, props.title),
-        props.why
-          ? h('p', { className: 'drg-card-why' },
-            h('span', { className: 'drg-why-label' }, props.whyLabel),
-            h('span', { className: 'drg-why-text' }, props.why),
-          )
-          : null,
+        h('div', { className: 'drg-card-head' },
+          h('h3', { className: 'drg-card-title' }, props.title),
+          props.why
+            ? h('button', {
+              type: 'button',
+              className: tipOpen ? 'drg-why drg-why-open' : 'drg-why',
+              'aria-label': tip,
+              'aria-expanded': tipOpen,
+              'data-tip': props.why,
+              onClick: () => setTipOpen((open) => !open),
+              onBlur: () => setTipOpen(false),
+            }, '?')
+            : null,
+        ),
         h('div', { className: 'drg-settings' }, props.children),
       )
     }
@@ -1275,22 +1286,68 @@ window.__ModuleLoader__.load({
 .drg-settings-card {
   gap: 8px;
 }
-.drg-card-why {
-  margin: 0;
-  color: var(--dsw-alias-label-secondary, #5a6c7d);
-  font-size: 13px;
-  line-height: 1.65;
+.drg-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-.drg-why-label {
-  display: inline-block;
-  margin-right: 6px;
-  padding: 0 6px;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
-  border-radius: 999px;
+.drg-why {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1.5px solid var(--dsw-alias-label-secondary, #5a6c7d);
+  border-radius: 50%;
+  background: transparent;
   color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font: inherit;
   font-size: 11px;
-  line-height: 1.6;
-  vertical-align: 1px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: help;
+}
+.drg-why:hover,
+.drg-why:focus-visible {
+  border-color: var(--dsw-alias-label-primary, #1c2733);
+  color: var(--dsw-alias-label-primary, #1c2733);
+  outline: none;
+}
+.drg-why:focus-visible {
+  box-shadow: 0 0 0 2px var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+}
+.drg-why::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  width: max-content;
+  max-width: 280px;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2, rgba(18, 24, 38, 0.96));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  color: var(--dsw-alias-label-primary, #1c2733);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.drg-why:hover::after,
+.drg-why:focus-visible::after,
+.drg-why-open::after {
+  opacity: 1;
+  visibility: visible;
 }
 .drg-config-foot {
   display: flex;

@@ -13,9 +13,11 @@
  * - readonlyMaxCalls / readonlyMaxSeconds：改需求前只读放行的次数和秒数预算；
  * - queryMaxCalls / queryMaxSeconds：纯查询的只读次数和秒数预算；
  * - deepResearch / deepResearchMaxCalls / deepResearchMaxSeconds：深度调研开关与预算。
- * 设置页按场景分卡片（0.7.1），每张卡标注「为什么有这些配置」。
+ * 设置页按场景分卡片（0.7.1），每张卡标题右侧的「?」悬浮显示「为什么有这些配置」（0.7.2）。
+ * /expert 后面跟需求时开启专家模式并把需求文字作为本轮用户消息交给 AI（0.7.2）。
  */
 
+import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -490,9 +492,26 @@ function validateView(value) {
 
 function wantedFromArgs(args) {
   const arg = typeof args === 'string' ? args.trim().toLowerCase() : ''
-  if (arg === '' || arg === 'on') return true
-  if (arg === 'off') return false
-  return null
+  return arg !== 'off'
+}
+
+function deepFreeze(value) {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value
+  Object.freeze(value)
+  for (const item of Object.values(value)) deepFreeze(item)
+  return value
+}
+
+function makeUserMessage(rawInput, attachments) {
+  const text = typeof rawInput === 'string' ? rawInput.trim() : ''
+  const parts = Array.isArray(attachments) ? [...attachments] : []
+  if (text !== '') parts.push({ type: 'text', text })
+  return deepFreeze({
+    id: randomUUID(),
+    role: 'user',
+    content: parts,
+    source: { kind: 'user' },
+  })
 }
 
 function normalizePeriods(value) {
@@ -1277,8 +1296,8 @@ export async function apply(ctx, rawConfig) {
         definitionId: command.definitionId,
         name: command.name,
         description: command.description,
-        input: { hint: '[on|off]' },
-        handler: ({ rawInput }) => {
+        input: { hint: '[on|off|需求]', attachments: true },
+        handler: ({ agent, rawInput, attachments }) => {
           const arg = typeof rawInput === 'string' ? rawInput.trim().toLowerCase() : ''
           if (arg === '' || arg === 'on') {
             return {
@@ -1289,7 +1308,11 @@ export async function apply(ctx, rawConfig) {
           if (arg === 'off') {
             return { kind: 'success', text: '专家模式已关闭；边做边汇报仍全局生效。' }
           }
-          return { kind: 'error', text: `用法：/${command.name} 或 /${command.name} off` }
+          if (typeof agent?.steer !== 'function') {
+            return { kind: 'error', text: `当前会话不能直接发送消息，请先用 /${command.name} 开启专家模式，再发送需求。` }
+          }
+          agent.steer(makeUserMessage(rawInput, attachments))
+          return { kind: 'success', text: '专家模式已开启，已把后面的文字作为新需求交给 AI。' }
         },
       })
     }
@@ -1326,6 +1349,8 @@ export const __test = {
   validateView,
   createExpertProjection,
   guardReason,
+  wantedFromArgs,
+  makeUserMessage,
   initialProgress,
   POLICY_TEXT,
   PROGRESS_POLICY_TEXT,
