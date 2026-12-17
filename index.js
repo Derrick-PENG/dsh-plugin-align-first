@@ -13,7 +13,7 @@
  * - readonlyMaxCalls / readonlyMaxSeconds：改需求前只读放行的次数和秒数预算；
  * - queryMaxCalls / queryMaxSeconds：纯查询的只读次数和秒数预算；
  * - deepResearch / deepResearchMaxCalls / deepResearchMaxSeconds：深度调研开关与预算。
- * 设置页按场景分卡片（0.7.1），每张卡标题右侧的「?」悬浮显示「为什么有这些配置」（0.7.2）。
+ * 设置页按场景分卡片（0.7.1），每张卡标题下方有缩小版说明卡（0.7.3）。
  * /expert 后面跟需求时开启专家模式并把需求文字作为本轮用户消息交给 AI（0.7.2）。
  */
 

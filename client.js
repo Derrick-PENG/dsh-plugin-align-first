@@ -59,21 +59,20 @@ window.__ModuleLoader__.load({
       'config.usage.command': '也可以输入 /expert 开启，/expert off 关闭，或直接输入 /expert 后面跟需求，把需求交给 AI。',
       'config.usage.scope': '它是按对话单独开关的。一个对话开了，不影响别的对话；也不会改变你能用的功能，只是在你确认复述前拦住改文件、执行命令这类操作。关闭专家模式只撤掉复述确认这些专家规则；「边做边汇报」是全局的，关了也照常生效。',
       'config.settingsTitle': '设置',
-      'config.whyLabel': '为什么有这些配置',
       'config.group.general.title': '常规',
-      'config.group.general.why': '控制专家模式默认开不开，以及输入框里显不显示入口。',
+      'config.group.general.why': '控制默认是否开启专家模式，以及输入框里是否显示按钮。',
       'config.group.new.title': '新需求或改动',
-      'config.group.new.why': '收到新需求或改需求、还没复述确认时，先给一小段只读预算：够看清项目，又不会让你等太久；用完就先停下复述。',
+      'config.group.new.why': '新需求先只读了解项目，再复述给你确认；限制次数和时长，免得等太久。',
       'config.group.query.title': '纯查询',
-      'config.group.query.why': '只是问问题或查现状时不用等你确认，可以直接只读查看；单独给一份稍宽的预算，也照样限时限次，避免查太久。',
+      'config.group.query.why': '纯查询不用确认，可直接只读查看；也限时限次，避免查太久。',
       'config.group.deep.title': '深度调研',
-      'config.group.deep.why': '默认关闭，免得普通需求也花很久调研；只有你明确说“先调研一下”时，才用这份更大的预算。',
+      'config.group.deep.why': '默认关闭；你明确说“先调研一下”时才用，给更大的查看预算。',
       'config.defaultOn.title': '新对话默认开启专家模式',
       'config.defaultOn.desc': '新开的对话自动开启；已开的对话不受影响。',
       'config.showButton.title': '显示输入框里的「专家」按钮',
       'config.showButton.desc': '关闭后仍可用 /expert 开关。',
       'config.gate.title': '确认前门禁',
-      'config.gate.why': '避免它还没复述确认就改文件或执行命令；想先看懂项目的话，用“允许只读查看”。',
+      'config.gate.why': '先确认需求再动手，避免理解偏了乱改。',
       'config.gate.field.title': '门禁档位',
       'config.gate.desc': '只读查看只包括读文件、列目录、搜索和看图；改文件和执行命令始终拦住。',
       'config.gate.strict': '禁止任何工具',
@@ -158,21 +157,20 @@ window.__ModuleLoader__.load({
       'config.usage.command': 'Or type /expert to turn it on, /expert off to turn it off, or /expert followed by your request to send it to the AI.',
       'config.usage.scope': 'It is switched per conversation. Turning it on here does not affect other conversations or the features you can use; it only holds edits and commands until you confirm the restatement. Turning Expert mode off removes only the expert rules such as restating and confirming; reporting progress while working is global and stays on.',
       'config.settingsTitle': 'Settings',
-      'config.whyLabel': 'Why these settings exist',
       'config.group.general.title': 'General',
-      'config.group.general.why': 'Controls whether Expert mode starts on and whether the message box shows its button.',
+      'config.group.general.why': 'Controls whether Expert mode starts on and shows its message-box button.',
       'config.group.new.title': 'New request or change',
-      'config.group.new.why': 'Before you confirm a new request or change, a small read-only budget lets it understand the project without making you wait; when spent, it stops to restate.',
+      'config.group.new.why': 'A new request can look around read-only before restating for your OK; capped so you do not wait long.',
       'config.group.query.title': 'Pure query',
-      'config.group.query.why': 'Questions or status checks need no confirmation and can look read-only directly; a separate, slightly wider budget still caps calls and time.',
+      'config.group.query.why': 'A pure query needs no confirmation and can look read-only right away; still capped in calls and time.',
       'config.group.deep.title': 'Deep research',
-      'config.group.deep.why': 'Off by default so normal requests stay quick; only when you explicitly ask to research first does it use this larger budget.',
+      'config.group.deep.why': 'Off by default; used only when you ask to research first, with a larger budget.',
       'config.defaultOn.title': 'On by default for new conversations',
       'config.defaultOn.desc': 'New conversations start on; existing ones stay as they are.',
       'config.showButton.title': 'Show the Expert button in the message box',
       'config.showButton.desc': 'When off, /expert still works.',
       'config.gate.title': 'Gate before confirmation',
-      'config.gate.why': 'Keeps edits and commands blocked until you confirm the restatement; allow read-only lookup so it can understand the project first.',
+      'config.gate.why': 'Confirms the goal before acting, so it does not edit the wrong thing.',
       'config.gate.field.title': 'Gate level',
       'config.gate.desc': 'Read-only covers reading files, listing folders, searching and viewing images; edits and commands are always blocked.',
       'config.gate.strict': 'Block all tools',
@@ -610,25 +608,9 @@ window.__ModuleLoader__.load({
     }
 
     function ConfigGroup(props) {
-      const [tipOpen, setTipOpen] = React.useState(false)
-      const tip = props.why
-        ? (props.whyLabel ? props.whyLabel + '：' : '') + props.why
-        : ''
       return h('section', { className: 'drg-card drg-settings-card' },
-        h('div', { className: 'drg-card-head' },
-          h('h3', { className: 'drg-card-title' }, props.title),
-          props.why
-            ? h('button', {
-              type: 'button',
-              className: tipOpen ? 'drg-why drg-why-open' : 'drg-why',
-              'aria-label': tip,
-              'aria-expanded': tipOpen,
-              'data-tip': props.why,
-              onClick: () => setTipOpen((open) => !open),
-              onBlur: () => setTipOpen(false),
-            }, '?')
-            : null,
-        ),
+        h('h3', { className: 'drg-card-title' }, props.title),
+        props.why ? h('p', { className: 'drg-why-card' }, props.why) : null,
         h('div', { className: 'drg-settings' }, props.children),
       )
     }
@@ -754,7 +736,6 @@ window.__ModuleLoader__.load({
             h(ConfigGroup, {
               title: readText(t, 'config.group.general.title'),
               why: readText(t, 'config.group.general.why'),
-              whyLabel: readText(t, 'config.whyLabel'),
             },
               h(ConfigSetting, {
                 label: readText(t, 'config.defaultOn.title'),
@@ -774,7 +755,6 @@ window.__ModuleLoader__.load({
             h(ConfigGroup, {
               title: readText(t, 'config.gate.title'),
               why: readText(t, 'config.gate.why'),
-              whyLabel: readText(t, 'config.whyLabel'),
             },
               h('div', { className: 'drg-setting drg-setting-stack' },
                 h('div', { className: 'drg-setting-copy' },
@@ -797,7 +777,6 @@ window.__ModuleLoader__.load({
             h(ConfigGroup, {
               title: readText(t, 'config.group.new.title'),
               why: readText(t, 'config.group.new.why'),
-              whyLabel: readText(t, 'config.whyLabel'),
             },
               h(ConfigNumberSetting, {
                 t,
@@ -829,7 +808,6 @@ window.__ModuleLoader__.load({
             h(ConfigGroup, {
               title: readText(t, 'config.group.query.title'),
               why: readText(t, 'config.group.query.why'),
-              whyLabel: readText(t, 'config.whyLabel'),
             },
               h(ConfigNumberSetting, {
                 t,
@@ -861,7 +839,6 @@ window.__ModuleLoader__.load({
             h(ConfigGroup, {
               title: readText(t, 'config.group.deep.title'),
               why: readText(t, 'config.group.deep.why'),
-              whyLabel: readText(t, 'config.whyLabel'),
             },
               h(ConfigSetting, {
                 label: readText(t, 'config.deep.title'),
@@ -1286,68 +1263,15 @@ window.__ModuleLoader__.load({
 .drg-settings-card {
   gap: 8px;
 }
-.drg-card-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.drg-why {
-  position: relative;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 1.5px solid var(--dsw-alias-label-secondary, #5a6c7d);
-  border-radius: 50%;
-  background: transparent;
+.drg-why-card {
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.2));
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-1, rgba(128, 128, 128, 0.06));
   color: var(--dsw-alias-label-secondary, #5a6c7d);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: help;
-}
-.drg-why:hover,
-.drg-why:focus-visible {
-  border-color: var(--dsw-alias-label-primary, #1c2733);
-  color: var(--dsw-alias-label-primary, #1c2733);
-  outline: none;
-}
-.drg-why:focus-visible {
-  box-shadow: 0 0 0 2px var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
-}
-.drg-why::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: 0;
-  top: calc(100% + 8px);
-  z-index: 30;
-  width: max-content;
-  max-width: 280px;
-  padding: 8px 10px;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-2, rgba(18, 24, 38, 0.96));
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
-  color: var(--dsw-alias-label-primary, #1c2733);
   font-size: 12px;
-  font-weight: 400;
-  line-height: 1.55;
-  text-align: left;
-  white-space: normal;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-}
-.drg-why:hover::after,
-.drg-why:focus-visible::after,
-.drg-why-open::after {
-  opacity: 1;
-  visibility: visible;
+  line-height: 1.5;
 }
 .drg-config-foot {
   display: flex;
