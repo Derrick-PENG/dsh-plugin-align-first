@@ -23,7 +23,7 @@ The system prompt gains eight rules:
 
 Whether Expert mode is on or off, and in any repository, the AI reports progress while working: at the start, after an important step or batch of tool calls, on a notable finding, on a failure that needs a retry, when changing direction, or while waiting for you or an external result — write one plain sentence saying what is done, what was found and what is next. Not every tool call, but never several steps in silence. Reports are ordinary assistant text, with no extra tool calls and no spam.
 
-If the model makes 3 silent tool steps in a row (no plain-text progress in between), the next tool call is held once (at most 2 times per turn) with a reminder to report progress first; after that it re-issues the tool call and continues. Subagent sessions without a direct user message are exempt. The status line under the message box also shows the current progress sentence, step number and tools, and stays visible when Expert mode is off.
+If the model makes 3 silent tool steps in a row (no plain-text progress in between), the next tool call is held once (at most 2 times per turn) with a reminder to report progress first; after that it re-issues the tool call and continues. Subagent sessions without a direct user message are exempt. Under the message box there is a compact progress pill showing only a short summary (such as "Working · step 2" or "Waiting"); hover it or focus it with the keyboard to open a bubble with the full progress sentence, step number and tools. It stays visible when Expert mode is off.
 
 ## Hard gates
 
@@ -33,7 +33,7 @@ While Expert mode is on:
 - Pure questions or status checks: it looks read-only and answers directly, default at most 15 calls and 120 seconds, without editing.
 - Deep research (off by default in Settings): only when you explicitly ask to "research first" or "investigate thoroughly" does that round get a deeper read-only budget of 30 calls and 300 seconds.
 - Only plain confirmations (such as "OK", "yes", "go ahead") proceed directly; other messages are reclassified.
-- The status line under the message box shows "stopping to handle your new message", the read-only lookup progress (used/max calls and seconds left), or "waiting for your confirmation".
+- The compact pill under the message box shows only a short summary ("Stopping", "Lookup 1/4", "Waiting", ...); hover it or focus it with the keyboard to see the full wording ("stopping to handle your new message", the read-only lookup progress with used/max calls and seconds left, or "waiting for your confirmation").
 
 Turning Expert mode off removes the expert rules such as restating and confirming; reporting progress while working is global and stays on.
 
@@ -45,7 +45,7 @@ Turning Expert mode off removes the expert rules such as restating and confirmin
 
 ## Install
 
-- npm (recommended): add `dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add dsh-plugin-expert-mode`. A fresh release can take up to 24 hours to appear automatically; pin the version to get it now: `dsh plugin --profile <profile> add dsh-plugin-expert-mode@0.7.4`.
+- npm (recommended): add `dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add dsh-plugin-expert-mode`. A fresh release can take up to 24 hours to appear automatically; pin the version to get it now: `dsh plugin --profile <profile> add dsh-plugin-expert-mode@0.7.5`.
 - From source (needs git on this machine): enter `github:Derrick-PENG/dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add github:Derrick-PENG/dsh-plugin-expert-mode`.
 - Local folder: choose this directory in DSH → Plugins.
 - Or link it into a profile: add `"dsh-plugin-expert-mode": "link:<dir>"` to the profile's `package.json` dependencies, then enable `id: dsh-plugin-expert-mode` in the profile's `cordis.patch.yml`.

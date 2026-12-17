@@ -14,6 +14,7 @@
  * - queryMaxCalls / queryMaxSeconds：纯查询的只读次数和秒数预算；
  * - deepResearch / deepResearchMaxCalls / deepResearchMaxSeconds：深度调研开关与预算。
  * 设置页按场景分卡片（0.7.1），每张卡标题下方有彩色高亮的缩小版说明卡（0.7.4）。
+ * 输入框下方的进度改为短摘要小条，悬停或键盘聚焦弹出完整进度气泡（0.7.5）。
  * /expert 后面跟需求时开启专家模式并把需求文字作为本轮用户消息交给 AI（0.7.2）。
  */
 

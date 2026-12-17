@@ -31,6 +31,15 @@ window.__ModuleLoader__.load({
       'progress.budget.readonly': '只读查看 {used}/{max} · 剩余 {seconds} 秒',
       'progress.budget.query': '只读查询 {used}/{max} · 剩余 {seconds} 秒',
       'progress.budget.deep': '深度调研 {used}/{max} · 剩余 {seconds} 秒',
+      'progress.short.busy': '正在干活',
+      'progress.short.interrupted': '正在停下处理',
+      'progress.short.restatingBusy': '正在调整',
+      'progress.short.waitingConfirm': '等你确认',
+      'progress.short.query': '只读查看中',
+      'progress.short.budget.readonly': '只读 {used}/{max}',
+      'progress.short.budget.query': '查询 {used}/{max}',
+      'progress.short.budget.deep': '调研 {used}/{max}',
+      'progress.detailLabel': '完整进度',
 
       'config.title': '专家模式',
       'config.intro': '按专家的方法做事：先完整复述需求等你确认，挖出你没说出口的需求，用专业语言重写，往深处做，并拿可检验的证据说话。边做边汇报是全局能力，开不开专家模式都会生效。',
@@ -129,6 +138,15 @@ window.__ModuleLoader__.load({
       'progress.budget.readonly': 'Read-only lookup {used}/{max} · {seconds}s left',
       'progress.budget.query': 'Read-only query {used}/{max} · {seconds}s left',
       'progress.budget.deep': 'Deep research {used}/{max} · {seconds}s left',
+      'progress.short.busy': 'Working',
+      'progress.short.interrupted': 'Stopping',
+      'progress.short.restatingBusy': 'Adjusting',
+      'progress.short.waitingConfirm': 'Waiting',
+      'progress.short.query': 'Read-only',
+      'progress.short.budget.readonly': 'Lookup {used}/{max}',
+      'progress.short.budget.query': 'Query {used}/{max}',
+      'progress.short.budget.deep': 'Research {used}/{max}',
+      'progress.detailLabel': 'Full progress',
 
       'config.title': 'Expert mode',
       'config.intro': 'Acts like an expert: restates the full request and waits for your confirmation first, uncovers what you did not say, rewrites it in professional terms, goes deeper, and backs claims with evidence. Reporting progress while working is global and stays on whether Expert mode is on or off.',
@@ -471,12 +489,47 @@ window.__ModuleLoader__.load({
       const state = props.useProjection('expert')
       const budget = state && state.budget && typeof state.budget === 'object' ? state.budget : null
       const [now, setNow] = React.useState(() => Date.now())
+      const [open, setOpen] = React.useState(false)
+      const [placement, setPlacement] = React.useState(null)
+      const triggerRef = React.useRef(null)
+      const popoverRef = React.useRef(null)
+      const tooltipId = React.useId()
       React.useEffect(() => {
         if (budget === null || !state.busy) return undefined
         setNow(Date.now())
         const timer = setInterval(() => setNow(Date.now()), 1000)
         return () => clearInterval(timer)
       }, [budget === null ? null : budget.kind, budget === null ? 0 : budget.used, budget === null ? 0 : budget.maxCalls, budget === null ? 0 : budget.maxSeconds, state ? state.busy : false])
+      React.useLayoutEffect(() => {
+        if (!open) {
+          setPlacement(null)
+          return undefined
+        }
+        const update = () => {
+          const trigger = triggerRef.current
+          const popover = popoverRef.current
+          if (trigger === null || popover === null) return
+          const t = trigger.getBoundingClientRect()
+          const p = popover.getBoundingClientRect()
+          const margin = 8
+          let left = t.left
+          if (left + p.width > window.innerWidth - margin) left = window.innerWidth - margin - p.width
+          if (left < margin) left = margin
+          let top = t.top - p.height - 8
+          if (top < margin) top = t.bottom + 8
+          setPlacement({ left: Math.floor(left - t.left), top: Math.floor(top - t.top) })
+        }
+        update()
+        const observer = typeof ResizeObserver === 'function' && popoverRef.current !== null
+          ? new ResizeObserver(update)
+          : null
+        if (observer !== null) observer.observe(popoverRef.current)
+        window.addEventListener('resize', update)
+        return () => {
+          if (observer !== null) observer.disconnect()
+          window.removeEventListener('resize', update)
+        }
+      }, [open])
       if (!state) return null
       const t = props.t
       const remaining = budget === null
@@ -490,37 +543,75 @@ window.__ModuleLoader__.load({
           .replace('{used}', String(budget.used))
           .replace('{max}', String(budget.maxCalls))
           .replace('{seconds}', String(remaining))
-      let text = null
+      const budgetShort = budget === null
+        ? null
+        : readText(t, 'progress.short.budget.' + budget.kind)
+          .replace('{used}', String(budget.used))
+          .replace('{max}', String(budget.maxCalls))
+      let fullText = null
+      let shortText = null
       if (state.interrupted && state.busy) {
-        text = readText(t, 'progress.interrupted')
+        fullText = readText(t, 'progress.interrupted')
+        shortText = readText(t, 'progress.short.interrupted')
       } else if (budget !== null && state.busy) {
-        text = budgetText
+        fullText = budgetText
+        shortText = budgetShort
       } else if (state.restating && state.busy) {
-        text = readText(t, 'progress.restatingBusy')
+        fullText = readText(t, 'progress.restatingBusy')
+        shortText = readText(t, 'progress.short.restatingBusy')
       } else if (state.restating) {
-        text = readText(t, 'progress.waitingConfirm')
+        fullText = readText(t, 'progress.waitingConfirm')
+        shortText = readText(t, 'progress.short.waitingConfirm')
       } else if (state.queryOnly && !state.busy) {
-        text = readText(t, 'progress.query')
+        fullText = readText(t, 'progress.query')
+        shortText = readText(t, 'progress.short.query')
       } else if (state.busy) {
         const parts = [typeof state.progress === 'string' && state.progress !== '' ? state.progress : readText(t, 'progress.busy')]
+        const stepText = typeof state.step === 'number' && state.step > 0
+          ? readText(t, 'progress.stepLabel').replace('{n}', String(state.step))
+          : null
         if (typeof state.step === 'number' && state.step > 0) {
-          parts.push(readText(t, 'progress.stepLabel').replace('{n}', String(state.step)))
+          parts.push(stepText)
         }
         if (Array.isArray(state.tools) && state.tools.length > 0) {
           parts.push(state.tools.join('、'))
         }
-        text = parts.join(' · ')
+        fullText = parts.join(' · ')
+        shortText = readText(t, 'progress.short.busy') + (stepText === null ? '' : ' · ' + stepText)
       }
-      if (text === null || text === '') return null
+      if (fullText === null || fullText === '') return null
+      if (shortText === null || shortText === '') shortText = fullText
+      const popoverStyle = placement === null
+        ? undefined
+        : { left: placement.left + 'px', top: placement.top + 'px', bottom: 'auto' }
       return h('div', {
-        className: 'drg-progress' + (state.busy ? ' drg-progress-busy' : '') + (state.interrupted ? ' drg-progress-interrupt' : ''),
-        role: 'status',
-        'aria-live': 'polite',
+        className: 'drg-progress-wrap' + (open ? ' drg-progress-wrap-open' : ''),
         'data-dsh-expert-progress': '',
-        title: text,
+        onMouseEnter: () => setOpen(true),
+        onMouseLeave: () => setOpen(false),
+        onFocus: () => setOpen(true),
+        onBlur: () => setOpen(false),
       },
-        h('span', { className: 'drg-progress-dot', 'aria-hidden': 'true' }),
-        h('span', { className: 'drg-progress-text' }, text),
+        h('button', {
+          type: 'button',
+          className: 'drg-progress-trigger' + (state.busy ? ' drg-progress-busy' : '') + (state.interrupted ? ' drg-progress-interrupt' : ''),
+          ref: triggerRef,
+          'aria-describedby': tooltipId,
+          'aria-expanded': open ? 'true' : 'false',
+          onKeyDown: (event) => {
+            if (event.key === 'Escape') {
+              setOpen(false)
+              event.currentTarget.blur()
+            }
+          },
+        },
+          h('span', { className: 'drg-progress-dot', 'aria-hidden': 'true' }),
+          h('span', { className: 'drg-progress-text', role: 'status', 'aria-live': 'polite' }, shortText),
+        ),
+        h('div', { id: tooltipId, role: 'tooltip', className: 'drg-progress-popover', ref: popoverRef, style: popoverStyle },
+          h('div', { className: 'drg-progress-popover-label' }, readText(t, 'progress.detailLabel')),
+          h('div', { className: 'drg-progress-popover-text' }, fullText),
+        ),
       )
     }
 
@@ -1002,16 +1093,37 @@ window.__ModuleLoader__.load({
 .drg-chip-error {
   border-color: var(--dsw-alias-state-error-primary, #d03050);
 }
-.drg-progress {
-  display: flex;
+.drg-progress-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+}
+.drg-progress-trigger {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  max-width: 100%;
-  padding: 1px 10px;
+  max-width: min(220px, 100%);
+  padding: 2px 10px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.24));
+  border-radius: 999px;
+  background: transparent;
   color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font: inherit;
   font-size: 12px;
-  line-height: 20px;
+  line-height: 18px;
+  cursor: default;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.drg-progress-trigger:hover {
+  border-color: color-mix(in srgb, var(--dsw-alias-label-secondary, #5a6c7d) 45%, transparent);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.08));
+}
+.drg-progress-trigger:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
+  outline-offset: 2px;
 }
 .drg-progress-dot {
   flex: none;
@@ -1034,12 +1146,59 @@ window.__ModuleLoader__.load({
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.drg-progress-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 60;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.24));
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2, rgba(18, 24, 38, 0.96));
+  color: var(--dsw-alias-label-primary, #1c2733);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease, visibility 0.12s ease;
+}
+.drg-progress-wrap-open .drg-progress-popover {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.drg-progress-popover::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 10px;
+}
+.drg-progress-popover-label {
+  margin-bottom: 2px;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.drg-progress-popover-text {
+  font-weight: 500;
+}
 @keyframes drg-progress-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
 }
 @media (prefers-reduced-motion: reduce) {
   .drg-progress-busy .drg-progress-dot { animation: none; }
+  .drg-progress-trigger, .drg-progress-popover { transition: none; }
 }
 
 .drg-config {
