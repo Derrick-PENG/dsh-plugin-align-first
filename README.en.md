@@ -2,7 +2,7 @@
 
 **English** | [简体中文](./README.md)
 
-A per-conversation "Expert mode" switch for DeepSeek Harness. When it is on, the AI works like an expert: before your confirmation it may do a bounded read-only look at project conventions and current state (default: at most 6 calls and 30 seconds), then restates the full request and waits; pure questions are answered after a read-only look. It reports progress in plain sentences while it works, stops to handle a new message that arrives mid-run, digs out needs you did not say out loud, and backs every claim with checkable evidence. Each conversation has its own switch. Reporting progress while working is global and stays on even when Expert mode is off.
+A per-conversation "Expert mode" switch for DeepSeek Harness. When it is on, the AI works like an expert: a new conversation automatically reads the project's conventions and introductions (AGENTS.md, CONTEXT.md, README.md and the top-level directory list); before your confirmation it may do a bounded read-only look at current state, then restate the full request and waits (new request or change: default at most 4 calls and 20 seconds; pure query: 15 calls and 120 seconds; optional deep research: 30 calls and 300 seconds); pure questions are answered after a read-only look. It reports progress in plain sentences while it works, stops to handle a new message that arrives mid-run, digs out needs you did not say out loud, and backs every claim with checkable evidence. Each conversation has its own switch. Reporting progress while working is global and stays on even when Expert mode is off.
 
 ![Expert button in the message box](assets/screenshot-1.png)
 
@@ -10,7 +10,7 @@ A per-conversation "Expert mode" switch for DeepSeek Harness. When it is on, the
 
 The system prompt gains eight rules:
 
-1. On any new request, change or addition, it may first do a bounded read-only look at project conventions and current state, then restate the goal, requirements, constraints and acceptance criteria in full, then stop and wait for confirmation. Before confirmation, edits and commands are blocked (default mode).
+1. A new conversation automatically reads the workspace's project conventions and introductions (AGENTS.md, CONTEXT.md, README.md and the top-level directory list); on any new request, change or addition, it only does a bounded read-only look for missing material, then restates the goal, requirements, constraints and acceptance criteria in full, then stops and waits for confirmation. Before confirmation, edits and commands are blocked (default mode).
 2. Only when your message is and is just a plain confirmation (such as "OK") may it proceed with the confirmed plan; anything else triggers a new full restatement first.
 3. When the request is unclear, offer 8–12 professional terms from that field, rewrite the request in professional language, and keep answers structured, concise and easy to read.
 4. No minimal fixes or patches: look at the root cause first, then give a structurally sound solution that actually solves the problem.
@@ -29,10 +29,11 @@ If the model makes 3 silent tool steps in a row (no plain-text progress in betwe
 
 While Expert mode is on:
 
-- Before a new request or change is confirmed: the default mode allows read-only tools only (read files, list directories, search, view images), with a call and time budget (default at most 6 calls and 30 seconds from the first read-only call; once used up it must restate first). Edits and commands are always blocked. Settings can switch to "block all tools" or "do not block tools".
-- Pure questions or status checks: it looks read-only (same budget) and answers directly, without editing.
+- Before a new request or change is confirmed: the default mode allows read-only tools only (read files, list directories, search, view images), with a call and time budget (new request or change: default at most 4 calls and 20 seconds from the first read-only call; once used up it must restate first). Read-only detection checks a tool's read-only hints and blocks tools whose name or description carries write, delete or execute actions. Edits and commands are always blocked. Settings can switch to "block all tools" or "do not block tools".
+- Pure questions or status checks: it looks read-only and answers directly, default at most 15 calls and 120 seconds, without editing.
+- Deep research (off by default in Settings): only when you explicitly ask to "research first" or "investigate thoroughly" does that round get a deeper read-only budget of 30 calls and 300 seconds.
 - Only plain confirmations (such as "OK", "yes", "go ahead") proceed directly; other messages are reclassified.
-- The status line under the message box shows "stopping to handle your new message", the read-only lookup state, or "waiting for your confirmation".
+- The status line under the message box shows "stopping to handle your new message", the read-only lookup progress (used/max calls and seconds left), or "waiting for your confirmation".
 
 Turning Expert mode off removes the expert rules such as restating and confirming; reporting progress while working is global and stays on.
 
@@ -40,11 +41,11 @@ Turning Expert mode off removes the expert rules such as restating and confirmin
 
 - The "Expert" button left of the model selector toggles the mode for the current conversation.
 - Command: `/expert` or `/expert on` turns it on; `/expert off` turns it off.
-- Settings → Expert mode: make new conversations start with Expert mode on (by time periods), hide the input button, choose the gate before confirmation (block all tools / allow read-only lookup (recommended) / do not block tools), and set the read-only call and time limits.
+- Settings → Expert mode: shows the running version and current gate; you can set default-on for new conversations, hide the input button, the gate before confirmation (block all tools / allow read-only lookup (recommended) / do not block tools), the read-only call and time limits for a new request or change, those for a pure query, and the deep-research switch with its call and time limits; click View details at the top right to open a dialog with What it does and How to turn it on and off. Settings changes save automatically.
 
 ## Install
 
-- npm (recommended): add `dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add dsh-plugin-expert-mode`. A fresh release can take up to 24 hours to appear automatically; pin the version to get it now: `dsh plugin --profile <profile> add dsh-plugin-expert-mode@0.6.0`.
+- npm (recommended): add `dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add dsh-plugin-expert-mode`. A fresh release can take up to 24 hours to appear automatically; pin the version to get it now: `dsh plugin --profile <profile> add dsh-plugin-expert-mode@0.7.0`.
 - From source (needs git on this machine): enter `github:Derrick-PENG/dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add github:Derrick-PENG/dsh-plugin-expert-mode`.
 - Local folder: choose this directory in DSH → Plugins.
 - Or link it into a profile: add `"dsh-plugin-expert-mode": "link:<dir>"` to the profile's `package.json` dependencies, then enable `id: dsh-plugin-expert-mode` in the profile's `cordis.patch.yml`.
@@ -59,13 +60,19 @@ Change it in Settings → Expert mode, or in the profile's `cordis.patch.yml`:
     showInputButton: true        # show the Expert button in the message box
     defaultOnPeriods: []         # time ranges where new conversations start with Expert mode on, [{ start, end }]; end: null means always on
     restatementGate: readonly    # gate before confirmation: strict / readonly (default) / off
-    readonlyMaxCalls: 6          # max read-only calls (1–50)
-    readonlyMaxSeconds: 30       # max read-only seconds from the first call (5–600)
+    readonlyMaxCalls: 4          # max read-only calls before confirming a new request or change (1–50)
+    readonlyMaxSeconds: 20       # max read-only seconds before confirming a new request or change (5–600)
+    queryMaxCalls: 15            # max read-only calls for a pure query (1–50)
+    queryMaxSeconds: 120         # max read-only seconds for a pure query (5–600)
+    deepResearch: false          # allow deep research when explicitly requested
+    deepResearchMaxCalls: 30     # max read-only calls in deep research (1–50)
+    deepResearchMaxSeconds: 300  # max read-only seconds in deep research (5–600)
 ```
 
 ## Compatibility and notes
 
 - Runtime: DSH 0.3.x (`engines.dsh` is `^0.3.0-rc.1`).
+- After upgrading the plugin or changing its code, reload plugins or restart DSH for the change to take effect; changes made on the settings page save automatically.
 - Fully local: no network calls, no data collection, no changes to tool permissions. It only adds rules to the system prompt and holds tool calls when the gates apply (non-confirmation turns only in Expert mode; silent progress steps always).
 - Icon: `icon.svg` and `assets/icon.png`.
 

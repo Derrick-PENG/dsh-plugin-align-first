@@ -28,14 +28,20 @@ window.__ModuleLoader__.load({
       'progress.waitingConfirm': '专家模式：等你确认',
       'progress.busy': '正在干活',
       'progress.stepLabel': '第 {n} 步',
+      'progress.budget.readonly': '只读查看 {used}/{max} · 剩余 {seconds} 秒',
+      'progress.budget.query': '只读查询 {used}/{max} · 剩余 {seconds} 秒',
+      'progress.budget.deep': '深度调研 {used}/{max} · 剩余 {seconds} 秒',
 
       'config.title': '专家模式',
       'config.intro': '按专家的方法做事：先完整复述需求等你确认，挖出你没说出口的需求，用专业语言重写，往深处做，并拿可检验的证据说话。边做边汇报是全局能力，开不开专家模式都会生效。',
+      'config.help.open': '查看说明',
+      'config.help.title': '关于专家模式',
+      'config.help.close': '关闭',
       'config.purposeTitle': '它有什么用',
       'config.purpose.noPatch.title': '不做最小修补',
       'config.purpose.noPatch.desc': '不默认最小改动、不打补丁，先看问题本质，再给结构上能真正解决问题的方案。',
       'config.purpose.restate.title': '先复述，再动手',
-      'config.purpose.restate.desc': '收到新需求或改动，可以先在预算内只读查看项目约定和现状，再整体复述目标和要解决的问题；确认前不能改文件或执行命令（默认档位），只有你回复纯确认（如“确定”）才动手。只是提问或查现状时直接只读查看并回答。',
+      'config.purpose.restate.desc': '新会话会自动读取当前工作区的 AGENTS.md、CONTEXT.md、README.md 和根目录列表；收到新需求或改动，还可以在预算内只读补充查看，再整体复述目标和要解决的问题；确认前不能改文件或执行命令（默认档位），只有你回复纯确认（如“确定”）才动手。只是提问或查现状时按查询预算直接只读查看并回答。',
       'config.purpose.hidden.title': '挖出没说出口的需求',
       'config.purpose.hidden.desc': '主动说出你真正想要但没说的需求，并告诉你：怎么决定、从哪拿信息、怎么检查结果。',
       'config.purpose.terms.title': '用专家的话重写需求',
@@ -66,9 +72,20 @@ window.__ModuleLoader__.load({
       'config.gate.off': '不拦工具',
       'config.gate.off.desc': '确认前也能直接动手，只保留复述提示。',
       'config.readonly.calls.title': '只读查看最多次数',
-      'config.readonly.calls.desc': '复述确认前，一轮里最多允许的只读工具调用次数（1～50，默认 6）。',
+      'config.readonly.calls.desc': '收到新需求或改动、还没确认复述时，一轮里最多允许的只读工具调用次数（1～50，默认 4）。',
       'config.readonly.seconds.title': '只读查看最长秒数',
-      'config.readonly.seconds.desc': '从第一次只读调用开始计时，超过这个时间就会停下先复述（5～600 秒，默认 30）。',
+      'config.readonly.seconds.desc': '从第一次只读调用开始计时，超过这个时间就会停下先复述（5～600 秒，默认 20）。',
+      'config.query.calls.title': '纯查询的只读查看最多次数',
+      'config.query.calls.desc': '只是提问或查项目现状时，一轮里最多允许的只读工具调用次数（1～50，默认 15）。',
+      'config.query.seconds.title': '纯查询的只读查看最长秒数',
+      'config.query.seconds.desc': '纯查询从第一次只读调用开始计时，超过这个时间就停下直接回答（5～600 秒，默认 120）。',
+      'config.deep.title': '深度调研（默认关闭）',
+      'config.deep.desc': '开启后，只有当你在消息里明确要求“先调研一下”“深入调研”这类请求时，才把本轮只读预算放宽到深度调研预算；普通需求不受影响。',
+      'config.deep.calls.title': '深度调研的只读查看最多次数',
+      'config.deep.calls.desc': '深度调研一轮里最多允许的只读工具调用次数（1～50，默认 30）。',
+      'config.deep.seconds.title': '深度调研的只读查看最长秒数',
+      'config.deep.seconds.desc': '深度调研从第一次只读调用开始计时，超过这个时间就停下复述（5～600 秒，默认 300）。',
+      'config.deep.disabledHint': '先打开「深度调研」，并且门禁档位是「允许只读查看」时才生效。',
       'config.readonly.disabledHint': '当前档位下不生效。',
       'config.readonly.invalid': '请输入 1～50 的整数',
       'config.readonly.invalidSeconds': '请输入 5～600 的整数',
@@ -80,6 +97,8 @@ window.__ModuleLoader__.load({
       'config.saving': '正在保存…',
       'config.autoSave': '改动会自动保存。',
       'config.saveFailed': '保存失败，请再试一次。',
+      'config.version.label': '当前运行版本',
+      'config.gate.current': '当前门禁档位',
     }
 
     const en = {
@@ -97,14 +116,20 @@ window.__ModuleLoader__.load({
       'progress.waitingConfirm': 'Expert mode: waiting for your confirmation',
       'progress.busy': 'Working',
       'progress.stepLabel': 'step {n}',
+      'progress.budget.readonly': 'Read-only lookup {used}/{max} · {seconds}s left',
+      'progress.budget.query': 'Read-only query {used}/{max} · {seconds}s left',
+      'progress.budget.deep': 'Deep research {used}/{max} · {seconds}s left',
 
       'config.title': 'Expert mode',
       'config.intro': 'Acts like an expert: restates the full request and waits for your confirmation first, uncovers what you did not say, rewrites it in professional terms, goes deeper, and backs claims with evidence. Reporting progress while working is global and stays on whether Expert mode is on or off.',
+      'config.help.open': 'View details',
+      'config.help.title': 'About Expert mode',
+      'config.help.close': 'Close',
       'config.purposeTitle': 'What it does',
       'config.purpose.noPatch.title': 'No quick patches',
       'config.purpose.noPatch.desc': 'Does not default to the smallest change or a patch. It looks at the root cause first and proposes a structurally sound fix.',
       'config.purpose.restate.title': 'Restate before acting',
-      'config.purpose.restate.desc': 'On any new request or change, it may first do a bounded read-only look at project conventions and current state, then restate the goal and the problem in full. Until you reply with a plain confirmation such as "OK", edits and commands stay blocked (in the default mode). Pure questions are answered after a read-only look.',
+      'config.purpose.restate.desc': 'A new conversation automatically reads the workspace AGENTS.md, CONTEXT.md, README.md and the top-level directory list; on any new request or change it may also do a bounded read-only look at current state, then restate the goal and the problem in full. Until you reply with a plain confirmation such as "OK", edits and commands stay blocked (in the default mode). Pure questions are answered after a read-only look under the query budget.',
       'config.purpose.hidden.title': 'Uncover unspoken needs',
       'config.purpose.hidden.desc': 'Points out what you likely want but did not say, and tells you how to decide, where to get information, and how to check the result.',
       'config.purpose.terms.title': 'Rewrite the request in expert terms',
@@ -135,9 +160,20 @@ window.__ModuleLoader__.load({
       'config.gate.off': 'Do not block tools',
       'config.gate.off.desc': 'Can act before confirmation; only the restatement prompt remains.',
       'config.readonly.calls.title': 'Read-only calls per round',
-      'config.readonly.calls.desc': 'Maximum read-only tool calls allowed before restatement confirmation (1–50, default 6).',
+      'config.readonly.calls.desc': 'Maximum read-only tool calls allowed before restatement confirmation on a new request or change (1–50, default 4).',
       'config.readonly.seconds.title': 'Read-only time limit',
-      'config.readonly.seconds.desc': 'Seconds counted from the first read-only call before it must stop and restate (5–600, default 30).',
+      'config.readonly.seconds.desc': 'Seconds counted from the first read-only call before it must stop and restate (5–600, default 20).',
+      'config.query.calls.title': 'Read-only calls for a pure query',
+      'config.query.calls.desc': 'Maximum read-only tool calls allowed for a question or status lookup (1–50, default 15).',
+      'config.query.seconds.title': 'Read-only time limit for a pure query',
+      'config.query.seconds.desc': 'Seconds counted from the first read-only call for a pure query, then it must answer (5–600, default 120).',
+      'config.deep.title': 'Deep research (off by default)',
+      'config.deep.desc': 'When on, only if you explicitly ask to "research first" or "investigate thoroughly" does that round get the deep-research read-only budget; normal requests are unchanged.',
+      'config.deep.calls.title': 'Deep research read-only calls',
+      'config.deep.calls.desc': 'Maximum read-only tool calls in a deep-research round (1–50, default 30).',
+      'config.deep.seconds.title': 'Deep research read-only time limit',
+      'config.deep.seconds.desc': 'Seconds counted from the first read-only call in deep research before it must restate (5–600, default 300).',
+      'config.deep.disabledHint': 'Turn on Deep research and set the gate to "Allow read-only lookup" first.',
       'config.readonly.disabledHint': 'Not active in the current mode.',
       'config.readonly.invalid': 'Enter an integer from 1 to 50',
       'config.readonly.invalidSeconds': 'Enter an integer from 5 to 600',
@@ -149,16 +185,25 @@ window.__ModuleLoader__.load({
       'config.saving': 'Saving…',
       'config.autoSave': 'Changes are saved automatically.',
       'config.saveFailed': 'Could not save. Please try again.',
+      'config.version.label': 'Running version',
+      'config.gate.current': 'Current gate',
     }
 
     function normalizeConfigValue(value) {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+      const intOr = (input, min, max, fallback) => (Number.isInteger(input) && input >= min && input <= max ? input : fallback)
       return {
         defaultOnNewSession: value.defaultOnNewSession === true,
         showInputButton: value.showInputButton !== false,
         restatementGate: value.restatementGate === 'strict' || value.restatementGate === 'off' ? value.restatementGate : 'readonly',
-        readonlyMaxCalls: Number.isInteger(value.readonlyMaxCalls) && value.readonlyMaxCalls >= 1 && value.readonlyMaxCalls <= 50 ? value.readonlyMaxCalls : 6,
-        readonlyMaxSeconds: Number.isInteger(value.readonlyMaxSeconds) && value.readonlyMaxSeconds >= 5 && value.readonlyMaxSeconds <= 600 ? value.readonlyMaxSeconds : 30,
+        readonlyMaxCalls: intOr(value.readonlyMaxCalls, 1, 50, 4),
+        readonlyMaxSeconds: intOr(value.readonlyMaxSeconds, 5, 600, 20),
+        queryMaxCalls: intOr(value.queryMaxCalls, 1, 50, 15),
+        queryMaxSeconds: intOr(value.queryMaxSeconds, 5, 600, 120),
+        deepResearch: value.deepResearch === true,
+        deepResearchMaxCalls: intOr(value.deepResearchMaxCalls, 1, 50, 30),
+        deepResearchMaxSeconds: intOr(value.deepResearchMaxSeconds, 5, 600, 300),
+        version: typeof value.version === 'string' ? value.version : 'unknown',
       }
     }
 
@@ -245,6 +290,11 @@ window.__ModuleLoader__.load({
           restatementGate: next.restatementGate,
           readonlyMaxCalls: next.readonlyMaxCalls,
           readonlyMaxSeconds: next.readonlyMaxSeconds,
+          queryMaxCalls: next.queryMaxCalls,
+          queryMaxSeconds: next.queryMaxSeconds,
+          deepResearch: next.deepResearch === true,
+          deepResearchMaxCalls: next.deepResearchMaxCalls,
+          deepResearchMaxSeconds: next.deepResearchMaxSeconds,
         }),
       })
       let payload = null
@@ -399,11 +449,32 @@ window.__ModuleLoader__.load({
 
     function ProgressDock(props) {
       const state = props.useProjection('expert')
+      const budget = state && state.budget && typeof state.budget === 'object' ? state.budget : null
+      const [now, setNow] = React.useState(() => Date.now())
+      React.useEffect(() => {
+        if (budget === null || !state.busy) return undefined
+        setNow(Date.now())
+        const timer = setInterval(() => setNow(Date.now()), 1000)
+        return () => clearInterval(timer)
+      }, [budget === null ? null : budget.kind, budget === null ? 0 : budget.used, budget === null ? 0 : budget.maxCalls, budget === null ? 0 : budget.maxSeconds, state ? state.busy : false])
       if (!state) return null
       const t = props.t
+      const remaining = budget === null
+        ? 0
+        : budget.startedAt === null
+          ? budget.maxSeconds
+          : Math.max(0, Math.ceil((budget.startedAt + budget.maxSeconds * 1000 - now) / 1000))
+      const budgetText = budget === null
+        ? null
+        : readText(t, 'progress.budget.' + budget.kind)
+          .replace('{used}', String(budget.used))
+          .replace('{max}', String(budget.maxCalls))
+          .replace('{seconds}', String(remaining))
       let text = null
       if (state.interrupted && state.busy) {
         text = readText(t, 'progress.interrupted')
+      } else if (budget !== null && state.busy) {
+        text = budgetText
       } else if (state.restating && state.busy) {
         text = readText(t, 'progress.restatingBusy')
       } else if (state.restating) {
@@ -484,7 +555,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'drg-setting' },
         h('div', { className: 'drg-setting-copy' },
           h('div', { className: 'drg-setting-title' }, props.label),
-          h('p', { className: 'drg-setting-desc' }, props.disabled ? readText(props.t, 'config.readonly.disabledHint') : props.description),
+          h('p', { className: 'drg-setting-desc' }, props.disabled ? (props.disabledHint || readText(props.t, 'config.readonly.disabledHint')) : props.description),
           invalid ? h('p', { className: 'drg-setting-invalid', role: 'alert' }, props.invalidText) : null,
         ),
         h('div', { className: 'drg-num' },
@@ -522,6 +593,9 @@ window.__ModuleLoader__.load({
       const [saving, setSaving] = React.useState(false)
       const [saveError, setSaveError] = React.useState(null)
       const alive = React.useRef(true)
+      const [helpOpen, setHelpOpen] = React.useState(false)
+      const helpButtonRef = React.useRef(null)
+      const closeButtonRef = React.useRef(null)
       const value = snapshot.value
       const error = snapshot.error
 
@@ -531,6 +605,35 @@ window.__ModuleLoader__.load({
           alive.current = false
         }
       }, [])
+
+      React.useEffect(() => {
+        if (!helpOpen) return undefined
+        const restoreFocus = () => {
+          const button = helpButtonRef.current
+          if (button && typeof button.focus === 'function') button.focus()
+        }
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation()
+            event.stopImmediatePropagation()
+            event.preventDefault()
+            setHelpOpen(false)
+            restoreFocus()
+          }
+        }
+        window.addEventListener('keydown', onKeyDown, true)
+        const closeButton = closeButtonRef.current
+        if (closeButton && typeof closeButton.focus === 'function') closeButton.focus()
+        return () => {
+          window.removeEventListener('keydown', onKeyDown, true)
+        }
+      }, [helpOpen])
+
+      const closeHelp = () => {
+        setHelpOpen(false)
+        const button = helpButtonRef.current
+        if (button && typeof button.focus === 'function') button.focus()
+      }
 
       const update = (patch) => {
         if (saving || value === null) return
@@ -569,36 +672,21 @@ window.__ModuleLoader__.load({
 
       return h('section', { className: 'drg-config', 'data-dsh-expert-config': '' },
         h('header', { className: 'drg-config-head' },
-          h('h2', { className: 'drg-config-title' }, readText(t, 'config.title')),
-          h('p', { className: 'drg-config-intro' }, readText(t, 'config.intro')),
-        ),
-        h('div', { className: 'drg-card' },
-          h('h3', { className: 'drg-card-title' }, readText(t, 'config.purposeTitle')),
-          h('ul', { className: 'drg-bullets' },
-            purposeItems.map(([titleKey, descKey]) =>
-              h('li', { key: titleKey, className: 'drg-bullet' },
-                h('span', { className: 'drg-bullet-dot', 'aria-hidden': 'true' }),
-                h('span', { className: 'drg-bullet-body' },
-                  h('strong', { className: 'drg-bullet-title' }, readText(t, titleKey)),
-                  h('span', { className: 'drg-bullet-desc' }, readText(t, descKey)),
-                ),
-              ),
-            ),
+          h('div', { className: 'drg-config-heading' },
+            h('h2', { className: 'drg-config-title' }, readText(t, 'config.title')),
+            value !== null ? h('span', {
+              className: 'drg-version',
+              title: readText(t, 'config.version.label') + ' v' + value.version,
+            }, 'v' + value.version) : null,
           ),
-        ),
-        h('div', { className: 'drg-card' },
-          h('h3', { className: 'drg-card-title' }, readText(t, 'config.usageTitle')),
-          h('ul', { className: 'drg-bullets' },
-            h('li', { className: 'drg-bullet' },
-              h('span', { className: 'drg-bullet-dot', 'aria-hidden': 'true' }),
-              h('span', { className: 'drg-bullet-body' }, readText(t, 'config.usage.button')),
-            ),
-            h('li', { className: 'drg-bullet' },
-              h('span', { className: 'drg-bullet-dot', 'aria-hidden': 'true' }),
-              h('span', { className: 'drg-bullet-body' }, readText(t, 'config.usage.command')),
-            ),
-          ),
-          h('p', { className: 'drg-note' }, readText(t, 'config.usage.scope')),
+          h('button', {
+            type: 'button',
+            ref: helpButtonRef,
+            className: 'drg-help-open',
+            'aria-haspopup': 'dialog',
+            'aria-expanded': helpOpen ? 'true' : 'false',
+            onClick: () => setHelpOpen(true),
+          }, readText(t, 'config.help.open')),
         ),
         h('div', { className: 'drg-card' },
           h('h3', { className: 'drg-card-title' }, readText(t, 'config.settingsTitle')),
@@ -671,6 +759,69 @@ window.__ModuleLoader__.load({
                 disabled: saving || value.restatementGate !== 'readonly',
                 onCommit: (number) => update({ readonlyMaxSeconds: number }),
               }),
+              h(ConfigNumberSetting, {
+                t,
+                label: readText(t, 'config.query.calls.title'),
+                description: readText(t, 'config.query.calls.desc'),
+                invalidText: readText(t, 'config.readonly.invalid'),
+                value: value.queryMaxCalls,
+                min: 1,
+                max: 50,
+                unit: readText(t, 'config.unit.calls'),
+                disabled: saving,
+                onCommit: (number) => update({ queryMaxCalls: number }),
+              }),
+              h(ConfigNumberSetting, {
+                t,
+                label: readText(t, 'config.query.seconds.title'),
+                description: readText(t, 'config.query.seconds.desc'),
+                invalidText: readText(t, 'config.readonly.invalidSeconds'),
+                value: value.queryMaxSeconds,
+                min: 5,
+                max: 600,
+                unit: readText(t, 'config.unit.seconds'),
+                disabled: saving,
+                onCommit: (number) => update({ queryMaxSeconds: number }),
+              }),
+              h(ConfigSetting, {
+                label: readText(t, 'config.deep.title'),
+                description: readText(t, 'config.deep.desc'),
+                checked: value.deepResearch,
+                disabled: saving,
+                onToggle: () => update({ deepResearch: !value.deepResearch }),
+              }),
+              h(ConfigNumberSetting, {
+                t,
+                label: readText(t, 'config.deep.calls.title'),
+                description: readText(t, 'config.deep.calls.desc'),
+                disabledHint: readText(t, 'config.deep.disabledHint'),
+                invalidText: readText(t, 'config.readonly.invalid'),
+                value: value.deepResearchMaxCalls,
+                min: 1,
+                max: 50,
+                unit: readText(t, 'config.unit.calls'),
+                disabled: saving || !value.deepResearch || value.restatementGate !== 'readonly',
+                onCommit: (number) => update({ deepResearchMaxCalls: number }),
+              }),
+              h(ConfigNumberSetting, {
+                t,
+                label: readText(t, 'config.deep.seconds.title'),
+                description: readText(t, 'config.deep.seconds.desc'),
+                disabledHint: readText(t, 'config.deep.disabledHint'),
+                invalidText: readText(t, 'config.readonly.invalidSeconds'),
+                value: value.deepResearchMaxSeconds,
+                min: 5,
+                max: 600,
+                unit: readText(t, 'config.unit.seconds'),
+                disabled: saving || !value.deepResearch || value.restatementGate !== 'readonly',
+                onCommit: (number) => update({ deepResearchMaxSeconds: number }),
+              }),
+              h('div', {
+                className: 'drg-config-summary',
+                title: readText(t, 'config.version.label') + ' v' + value.version + ' · ' + readText(t, 'config.gate.current') + '：' + readText(t, 'config.gate.' + value.restatementGate),
+              },
+                h('span', null, readText(t, 'config.gate.current') + '：' + readText(t, 'config.gate.' + value.restatementGate)),
+              ),
               h('div', {
                 className: 'drg-config-status' + (saveError !== null ? ' drg-status-error' : ''),
                 role: 'status',
@@ -679,6 +830,61 @@ window.__ModuleLoader__.load({
               }, status),
             ),
         ),
+        helpOpen
+          ? h('div', {
+              className: 'drg-modal-backdrop',
+              onClick: closeHelp,
+            },
+            h('div', {
+              className: 'drg-modal',
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-labelledby': 'drg-help-title',
+              onClick: (event) => event.stopPropagation(),
+            },
+              h('header', { className: 'drg-modal-head' },
+                h('h2', { id: 'drg-help-title', className: 'drg-modal-title' }, readText(t, 'config.help.title')),
+                h('button', {
+                  type: 'button',
+                  ref: closeButtonRef,
+                  className: 'drg-modal-close',
+                  onClick: closeHelp,
+                }, readText(t, 'config.help.close')),
+              ),
+              h('div', { className: 'drg-modal-body' },
+                h('p', { className: 'drg-config-intro' }, readText(t, 'config.intro')),
+                h('section', { className: 'drg-help-section' },
+                  h('h3', { className: 'drg-card-title' }, readText(t, 'config.purposeTitle')),
+                  h('ul', { className: 'drg-bullets' },
+                    purposeItems.map(([titleKey, descKey]) =>
+                      h('li', { key: titleKey, className: 'drg-bullet' },
+                        h('span', { className: 'drg-bullet-dot', 'aria-hidden': 'true' }),
+                        h('span', { className: 'drg-bullet-body' },
+                          h('strong', { className: 'drg-bullet-title' }, readText(t, titleKey)),
+                          h('span', { className: 'drg-bullet-desc' }, readText(t, descKey)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                h('section', { className: 'drg-help-section' },
+                  h('h3', { className: 'drg-card-title' }, readText(t, 'config.usageTitle')),
+                  h('ul', { className: 'drg-bullets' },
+                    h('li', { className: 'drg-bullet' },
+                      h('span', { className: 'drg-bullet-dot', 'aria-hidden': 'true' }),
+                      h('span', { className: 'drg-bullet-body' }, readText(t, 'config.usage.button')),
+                    ),
+                    h('li', { className: 'drg-bullet' },
+                      h('span', { className: 'drg-bullet-dot', 'aria-hidden': 'true' }),
+                      h('span', { className: 'drg-bullet-body' }, readText(t, 'config.usage.command')),
+                    ),
+                  ),
+                  h('p', { className: 'drg-note' }, readText(t, 'config.usage.scope')),
+                ),
+              ),
+            ),
+          )
+          : null,
       )
     }
 
@@ -792,8 +998,10 @@ window.__ModuleLoader__.load({
 }
 .drg-config-head {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 .drg-config-title {
   margin: 0;
@@ -801,11 +1009,133 @@ window.__ModuleLoader__.load({
   line-height: 1.35;
   font-weight: 600;
 }
+.drg-config-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.drg-version {
+  padding: 1px 8px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 999px;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.drg-config-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.2));
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 12px;
+  line-height: 1.6;
+}
 .drg-config-intro {
   margin: 0;
   color: var(--dsw-alias-label-secondary, #5a6c7d);
   font-size: 14px;
   line-height: 1.65;
+}
+.drg-help-open {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #1c2733);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.drg-help-open:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+}
+.drg-help-open:focus-visible,
+.drg-modal-close:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
+  outline-offset: 2px;
+}
+.drg-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.45));
+}
+.drg-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: min(80vh, 720px);
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.22));
+  border-radius: 14px;
+  background: var(--dsw-alias-bg-layer-2, rgba(18, 24, 38, 0.94));
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  color: var(--dsw-alias-label-primary, #1c2733);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+  overflow: hidden;
+}
+.drg-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 auto;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.18));
+}
+.drg-modal-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.drg-modal-close {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.drg-modal-close:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+}
+.drg-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.drg-help-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .drg-modal-backdrop {
+    padding: 12px;
+  }
+  .drg-modal {
+    max-height: 86vh;
+  }
+  .drg-modal-body {
+    padding: 14px;
+  }
 }
 .drg-card {
   display: flex;
