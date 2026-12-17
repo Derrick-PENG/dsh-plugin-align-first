@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Expert mode",
-    "description": "Acts like an expert: restate the goal and problem, uncover unspoken needs, rewrite the request in professional terms, go deeper, and back claims with checkable evidence. While working it reports progress at each stage, and a mid-run message stops it first to handle stop/change/status questions. Turn it on in the message box or with /expert, and off with /expert off (the old /rigor still works). Settings can make it on by default for new conversations or hide the button."
+    "description": "Acts like an expert: before you confirm, it may do a bounded read-only look at project conventions and current state (default: at most 6 calls and 30 seconds), then restate the full request and wait; pure questions are answered after a read-only look. It uncovers unspoken needs, rewrites the request in professional terms, goes deeper, and backs claims with checkable evidence. A mid-run message stops it first to handle stop/change/status/questions. Reporting progress while working is global and stays on even when Expert mode is off. Turn Expert mode on in the message box or with /expert, and off with /expert off. Settings cover default-on for new conversations, hiding the button, the gate mode and read-only budget."
   }
 }

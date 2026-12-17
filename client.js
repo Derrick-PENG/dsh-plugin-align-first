@@ -1,5 +1,5 @@
 /**
- * dsh-expert-mode — client half.
+ * dsh-plugin-expert-mode — client half.
  *
  * 输入框右侧的「专家」按钮、会话状态显示，以及配置页。
  */
@@ -9,9 +9,9 @@ window.__ModuleLoader__.load({
   factory: (require) => {
     const React = require('react')
     const h = React.createElement
-    const NS = 'dsh-expert-mode'
-    const STYLE_ID = 'dsh-expert-mode-style'
-    const CONFIG_URL = '/api/dsh-expert-mode/config'
+    const NS = 'dsh-plugin-expert-mode'
+    const STYLE_ID = 'dsh-plugin-expert-mode-style'
+    const CONFIG_URL = '/api/dsh-plugin-expert-mode/config'
 
     const zh = {
       'chip.on': '专家模式：已开启，点击关闭',
@@ -24,17 +24,18 @@ window.__ModuleLoader__.load({
 
       'progress.interrupted': '已收到你的新消息，正在停下来按你说的处理',
       'progress.restatingBusy': '已收到新消息，正在调整',
+      'progress.query': '专家模式：只读查看中（不改文件、不执行命令）',
       'progress.waitingConfirm': '专家模式：等你确认',
       'progress.busy': '正在干活',
       'progress.stepLabel': '第 {n} 步',
 
       'config.title': '专家模式',
-      'config.intro': '按专家的方法做事：先完整复述需求等你确认，挖出你没说出口的需求，用专业语言重写，往深处做，并拿可检验的证据说话。',
+      'config.intro': '按专家的方法做事：先完整复述需求等你确认，挖出你没说出口的需求，用专业语言重写，往深处做，并拿可检验的证据说话。边做边汇报是全局能力，开不开专家模式都会生效。',
       'config.purposeTitle': '它有什么用',
       'config.purpose.noPatch.title': '不做最小修补',
       'config.purpose.noPatch.desc': '不默认最小改动、不打补丁，先看问题本质，再给结构上能真正解决问题的方案。',
       'config.purpose.restate.title': '先复述，再动手',
-      'config.purpose.restate.desc': '收到新需求或改动，先用它自己的话完整复述目标和要解决的问题；确认前不会调用工具，只有你回复纯确认（如“确定”）才动手。',
+      'config.purpose.restate.desc': '收到新需求或改动，可以先在预算内只读查看项目约定和现状，再整体复述目标和要解决的问题；确认前不能改文件或执行命令（默认档位），只有你回复纯确认（如“确定”）才动手。只是提问或查现状时直接只读查看并回答。',
       'config.purpose.hidden.title': '挖出没说出口的需求',
       'config.purpose.hidden.desc': '主动说出你真正想要但没说的需求，并告诉你：怎么决定、从哪拿信息、怎么检查结果。',
       'config.purpose.terms.title': '用专家的话重写需求',
@@ -43,19 +44,36 @@ window.__ModuleLoader__.load({
       'config.purpose.deeper.desc': '说出顶级专家会做、但你没问的事：该看的一手材料、具体方法，和能证明结果正确的证据。',
       'config.purpose.evidence.title': '拿证据说话',
       'config.purpose.evidence.desc': '所有结论都给可检验的证据，不只说“已完成”。',
-      'config.purpose.progress.title': '边干边报进度',
-      'config.purpose.progress.desc': '执行时按阶段用一句话告诉你做到哪了、发现了什么、下一步做什么；若连续多步不吭声，会先被拦一下，让它先报再继续。',
+      'config.purpose.progress.title': '边干边报进度（全局生效）',
+      'config.purpose.progress.desc': '不管开没开专家模式都会生效：执行时按阶段用一句话告诉你做到哪了、发现了什么、下一步做什么；若连续多步不吭声，会先被拦一下，让它先报再继续。',
       'config.purpose.interrupt.title': '中途可以叫停或改需求',
-      'config.purpose.interrupt.desc': '执行中你发来不是纯确认的消息，它会先停下：叫停就停手一句话说明；改需求就把已确认内容和变更整合成新的整体需求重新复述等你确认；问进展就先回你一句。',
+      'config.purpose.interrupt.desc': '执行中你发来不是纯确认的消息，它会先停下：叫停就停手一句话说明，之后回复“继续”才接着做；改需求就把已确认内容和变更整合成新的整体需求重新复述等你确认；问进展或只提问就先只读查看并回你一句。',
       'config.usageTitle': '怎么开启和关闭',
       'config.usage.button': '在对话输入框右侧，点「专家」按钮。',
-      'config.usage.command': '也可以输入 /expert 开启，输入 /expert off 关闭；旧指令 /rigor 仍可用。',
-      'config.usage.scope': '它是按对话单独开关的。一个对话开了，不影响别的对话；也不会改变你能用的功能，只是在你确认复述前先拦住工具调用。',
+      'config.usage.command': '也可以输入 /expert 开启，输入 /expert off 关闭。',
+      'config.usage.scope': '它是按对话单独开关的。一个对话开了，不影响别的对话；也不会改变你能用的功能，只是在你确认复述前拦住改文件、执行命令这类操作。关闭专家模式只撤掉复述确认这些专家规则；「边做边汇报」是全局的，关了也照常生效。',
       'config.settingsTitle': '设置',
       'config.defaultOn.title': '新对话默认开启专家模式',
       'config.defaultOn.desc': '开启后，新开的对话会自动进入专家模式；已经开始的对话不受影响，仍然可以单独关闭。',
       'config.showButton.title': '显示输入框里的「专家」按钮',
       'config.showButton.desc': '关闭后，输入框里不再显示这个按钮；仍然可以用 /expert 指令开关。',
+      'config.gate.title': '确认前的门禁档位',
+      'config.gate.desc': '决定还没经过复述确认时，它能做什么。只读查看只允许读文件、列目录、搜索、看图；改文件和执行命令始终会被拦。',
+      'config.gate.strict': '禁止任何工具',
+      'config.gate.strict.desc': '最严格：确认前一个工具都不能调。',
+      'config.gate.readonly': '允许只读查看（推荐）',
+      'config.gate.readonly.desc': '可以先读项目约定和现状，超过预算也会被拦下，先复述。',
+      'config.gate.off': '不拦工具',
+      'config.gate.off.desc': '确认前也能直接动手，只保留复述提示。',
+      'config.readonly.calls.title': '只读查看最多次数',
+      'config.readonly.calls.desc': '复述确认前，一轮里最多允许的只读工具调用次数（1～50，默认 6）。',
+      'config.readonly.seconds.title': '只读查看最长秒数',
+      'config.readonly.seconds.desc': '从第一次只读调用开始计时，超过这个时间就会停下先复述（5～600 秒，默认 30）。',
+      'config.readonly.disabledHint': '当前档位下不生效。',
+      'config.readonly.invalid': '请输入 1～50 的整数',
+      'config.readonly.invalidSeconds': '请输入 5～600 的整数',
+      'config.unit.calls': '次',
+      'config.unit.seconds': '秒',
       'config.loading': '正在读取设置…',
       'config.loadFailed': '暂时读不到设置，请点下面的按钮重试。',
       'config.retry': '重试',
@@ -75,17 +93,18 @@ window.__ModuleLoader__.load({
 
       'progress.interrupted': 'Got your new message — stopping to handle it',
       'progress.restatingBusy': 'Got a new message — adjusting',
+      'progress.query': 'Expert mode: read-only lookup (no edits, no commands)',
       'progress.waitingConfirm': 'Expert mode: waiting for your confirmation',
       'progress.busy': 'Working',
       'progress.stepLabel': 'step {n}',
 
       'config.title': 'Expert mode',
-      'config.intro': 'Acts like an expert: restates the full request and waits for your confirmation first, uncovers what you did not say, rewrites it in professional terms, goes deeper, and backs claims with evidence.',
+      'config.intro': 'Acts like an expert: restates the full request and waits for your confirmation first, uncovers what you did not say, rewrites it in professional terms, goes deeper, and backs claims with evidence. Reporting progress while working is global and stays on whether Expert mode is on or off.',
       'config.purposeTitle': 'What it does',
       'config.purpose.noPatch.title': 'No quick patches',
       'config.purpose.noPatch.desc': 'Does not default to the smallest change or a patch. It looks at the root cause first and proposes a structurally sound fix.',
       'config.purpose.restate.title': 'Restate before acting',
-      'config.purpose.restate.desc': 'On any new request or change, restates the goal and the problem in full. Tools stay blocked until you reply with a plain confirmation such as "OK".',
+      'config.purpose.restate.desc': 'On any new request or change, it may first do a bounded read-only look at project conventions and current state, then restate the goal and the problem in full. Until you reply with a plain confirmation such as "OK", edits and commands stay blocked (in the default mode). Pure questions are answered after a read-only look.',
       'config.purpose.hidden.title': 'Uncover unspoken needs',
       'config.purpose.hidden.desc': 'Points out what you likely want but did not say, and tells you how to decide, where to get information, and how to check the result.',
       'config.purpose.terms.title': 'Rewrite the request in expert terms',
@@ -94,19 +113,36 @@ window.__ModuleLoader__.load({
       'config.purpose.deeper.desc': 'Mentions what a top expert would do but you did not ask: first-hand materials to read, concrete methods, and objective evidence that the result is correct.',
       'config.purpose.evidence.title': 'Back claims with evidence',
       'config.purpose.evidence.desc': 'Gives checkable evidence for every conclusion, not just "done".',
-      'config.purpose.progress.title': 'Report progress while working',
-      'config.purpose.progress.desc': 'During execution, reports in one sentence at each stage what is done, what was found, and what is next; if it stays silent for several steps, a tool call is held until it reports first.',
+      'config.purpose.progress.title': 'Report progress while working (always on)',
+      'config.purpose.progress.desc': 'Works whether Expert mode is on or off: during execution it reports in one sentence at each stage what is done, what was found, and what is next; if it stays silent for several steps, a tool call is held until it reports first.',
       'config.purpose.interrupt.title': 'Interrupt or change the request mid-run',
-      'config.purpose.interrupt.desc': 'A new message that is not a plain confirmation stops the run first: for stop, it halts and says so; for a change, it merges the confirmed parts with the change into a new full restatement and waits for your confirmation; for a status question, it answers first.',
+      'config.purpose.interrupt.desc': 'A new message that is not a plain confirmation stops the run first: for stop, it halts and says so, and resumes only when you say "continue"; for a change, it merges the confirmed parts with the change into a new full restatement and waits for your confirmation; for a status or other question, it looks read-only and answers first.',
       'config.usageTitle': 'Turn it on or off',
       'config.usage.button': 'Click the "Expert" button on the right side of the message box.',
-      'config.usage.command': 'Or type /expert to turn it on and /expert off to turn it off. The old /rigor command still works.',
-      'config.usage.scope': 'It is switched per conversation. Turning it on here does not affect other conversations or the features you can use; it only holds tool calls until you confirm the restatement.',
+      'config.usage.command': 'Or type /expert to turn it on and /expert off to turn it off.',
+      'config.usage.scope': 'It is switched per conversation. Turning it on here does not affect other conversations or the features you can use; it only holds edits and commands until you confirm the restatement. Turning Expert mode off removes only the expert rules such as restating and confirming; reporting progress while working is global and stays on.',
       'config.settingsTitle': 'Settings',
       'config.defaultOn.title': 'On by default for new conversations',
       'config.defaultOn.desc': 'New conversations start with Expert mode on. Existing conversations are unchanged and can still switch it off.',
       'config.showButton.title': 'Show the Expert button in the message box',
       'config.showButton.desc': 'When off, the button is hidden. You can still use /expert.',
+      'config.gate.title': 'Gate before confirmation',
+      'config.gate.desc': 'What it may do before you confirm the restatement. Read-only allows reading files, listing directories, searching and viewing images; edits and commands are always blocked.',
+      'config.gate.strict': 'Block all tools',
+      'config.gate.strict.desc': 'Strictest: no tool may run before confirmation.',
+      'config.gate.readonly': 'Allow read-only lookup (recommended)',
+      'config.gate.readonly.desc': 'Can read project conventions and current state within budget, then is stopped to restate.',
+      'config.gate.off': 'Do not block tools',
+      'config.gate.off.desc': 'Can act before confirmation; only the restatement prompt remains.',
+      'config.readonly.calls.title': 'Read-only calls per round',
+      'config.readonly.calls.desc': 'Maximum read-only tool calls allowed before restatement confirmation (1–50, default 6).',
+      'config.readonly.seconds.title': 'Read-only time limit',
+      'config.readonly.seconds.desc': 'Seconds counted from the first read-only call before it must stop and restate (5–600, default 30).',
+      'config.readonly.disabledHint': 'Not active in the current mode.',
+      'config.readonly.invalid': 'Enter an integer from 1 to 50',
+      'config.readonly.invalidSeconds': 'Enter an integer from 5 to 600',
+      'config.unit.calls': 'calls',
+      'config.unit.seconds': 'sec',
       'config.loading': 'Loading settings…',
       'config.loadFailed': 'Could not load settings. Try again below.',
       'config.retry': 'Retry',
@@ -120,6 +156,9 @@ window.__ModuleLoader__.load({
       return {
         defaultOnNewSession: value.defaultOnNewSession === true,
         showInputButton: value.showInputButton !== false,
+        restatementGate: value.restatementGate === 'strict' || value.restatementGate === 'off' ? value.restatementGate : 'readonly',
+        readonlyMaxCalls: Number.isInteger(value.readonlyMaxCalls) && value.readonlyMaxCalls >= 1 && value.readonlyMaxCalls <= 50 ? value.readonlyMaxCalls : 6,
+        readonlyMaxSeconds: Number.isInteger(value.readonlyMaxSeconds) && value.readonlyMaxSeconds >= 5 && value.readonlyMaxSeconds <= 600 ? value.readonlyMaxSeconds : 30,
       }
     }
 
@@ -198,11 +237,14 @@ window.__ModuleLoader__.load({
         headers: {
           accept: 'application/json',
           'content-type': 'application/json',
-          'x-dsh-expert-mode': '1',
+          'x-dsh-plugin-expert-mode': '1',
         },
         body: JSON.stringify({
           defaultOnNewSession: next.defaultOnNewSession === true,
           showInputButton: next.showInputButton !== false,
+          restatementGate: next.restatementGate,
+          readonlyMaxCalls: next.readonlyMaxCalls,
+          readonlyMaxSeconds: next.readonlyMaxSeconds,
         }),
       })
       let payload = null
@@ -264,8 +306,8 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function RigorSwitch(props) {
-      const state = props.useProjection('rigor')
+    function ExpertSwitch(props) {
+      const state = props.useProjection('expert')
       const configSnap = useConfig()
       const [running, setRunning] = React.useState(false)
       const [error, setError] = React.useState(null)
@@ -330,7 +372,7 @@ window.__ModuleLoader__.load({
       return h('button', {
         type: 'button',
         className: 'drg-chip' + (active ? ' drg-chip-on' : '') + (error !== null ? ' drg-chip-error' : ''),
-        'data-dsh-rigor-chip': '',
+        'data-dsh-expert-chip': '',
         'aria-label': title,
         title,
         'aria-pressed': active ? 'true' : 'false',
@@ -356,8 +398,8 @@ window.__ModuleLoader__.load({
     }
 
     function ProgressDock(props) {
-      const state = props.useProjection('rigor')
-      if (!state || state.active !== true) return null
+      const state = props.useProjection('expert')
+      if (!state) return null
       const t = props.t
       let text = null
       if (state.interrupted && state.busy) {
@@ -366,6 +408,8 @@ window.__ModuleLoader__.load({
         text = readText(t, 'progress.restatingBusy')
       } else if (state.restating) {
         text = readText(t, 'progress.waitingConfirm')
+      } else if (state.queryOnly && !state.busy) {
+        text = readText(t, 'progress.query')
       } else if (state.busy) {
         const parts = [typeof state.progress === 'string' && state.progress !== '' ? state.progress : readText(t, 'progress.busy')]
         if (typeof state.step === 'number' && state.step > 0) {
@@ -404,7 +448,75 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function RigorConfigPage(props) {
+    function ConfigSegmented(props) {
+      return h('div', { className: 'drg-seg', role: 'radiogroup', 'aria-label': props.label },
+        props.options.map((option) =>
+          h('button', {
+            key: option.value,
+            type: 'button',
+            role: 'radio',
+            'aria-checked': props.value === option.value ? 'true' : 'false',
+            className: 'drg-seg-btn' + (props.value === option.value ? ' drg-seg-btn-on' : ''),
+            disabled: props.disabled,
+            title: option.desc,
+            onClick: () => props.onChange(option.value),
+          }, option.label),
+        ),
+      )
+    }
+
+    function ConfigNumberSetting(props) {
+      const [draft, setDraft] = React.useState(String(props.value))
+      const [invalid, setInvalid] = React.useState(false)
+      React.useEffect(() => {
+        setDraft(String(props.value))
+        setInvalid(false)
+      }, [props.value])
+      const commit = () => {
+        const number = Number(draft)
+        if (!Number.isInteger(number) || number < props.min || number > props.max) {
+          setInvalid(true)
+          return
+        }
+        setInvalid(false)
+        if (number !== props.value) props.onCommit(number)
+      }
+      return h('div', { className: 'drg-setting' },
+        h('div', { className: 'drg-setting-copy' },
+          h('div', { className: 'drg-setting-title' }, props.label),
+          h('p', { className: 'drg-setting-desc' }, props.disabled ? readText(props.t, 'config.readonly.disabledHint') : props.description),
+          invalid ? h('p', { className: 'drg-setting-invalid', role: 'alert' }, props.invalidText) : null,
+        ),
+        h('div', { className: 'drg-num' },
+          h('input', {
+            type: 'number',
+            inputMode: 'numeric',
+            min: props.min,
+            max: props.max,
+            step: 1,
+            value: draft,
+            disabled: props.disabled,
+            'aria-label': props.label,
+            'aria-invalid': invalid ? 'true' : 'false',
+            className: 'drg-num-input',
+            onChange: (event) => {
+              setDraft(event.target.value)
+              setInvalid(false)
+            },
+            onBlur: commit,
+            onKeyDown: (event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                commit()
+              }
+            },
+          }),
+          h('span', { className: 'drg-num-unit' }, props.unit),
+        ),
+      )
+    }
+
+    function ExpertConfigPage(props) {
       const t = props.t
       const snapshot = useConfig()
       const [saving, setSaving] = React.useState(false)
@@ -420,9 +532,9 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
-      const change = (key) => {
+      const update = (patch) => {
         if (saving || value === null) return
-        const next = { ...value, [key]: !value[key] }
+        const next = { ...value, ...patch }
         setSaving(true)
         setSaveError(null)
         Promise.resolve(saveConfig(next)).then(
@@ -455,7 +567,7 @@ window.__ModuleLoader__.load({
           ? readText(t, 'config.saveFailed')
           : readText(t, 'config.autoSave')
 
-      return h('section', { className: 'drg-config', 'data-dsh-rigor-config': '' },
+      return h('section', { className: 'drg-config', 'data-dsh-expert-config': '' },
         h('header', { className: 'drg-config-head' },
           h('h2', { className: 'drg-config-title' }, readText(t, 'config.title')),
           h('p', { className: 'drg-config-intro' }, readText(t, 'config.intro')),
@@ -509,14 +621,55 @@ window.__ModuleLoader__.load({
                 description: readText(t, 'config.defaultOn.desc'),
                 checked: value.defaultOnNewSession,
                 disabled: saving,
-                onToggle: () => change('defaultOnNewSession'),
+                onToggle: () => update({ defaultOnNewSession: !value.defaultOnNewSession }),
               }),
               h(ConfigSetting, {
                 label: readText(t, 'config.showButton.title'),
                 description: readText(t, 'config.showButton.desc'),
                 checked: value.showInputButton,
                 disabled: saving,
-                onToggle: () => change('showInputButton'),
+                onToggle: () => update({ showInputButton: !value.showInputButton }),
+              }),
+              h('div', { className: 'drg-setting drg-setting-stack' },
+                h('div', { className: 'drg-setting-copy' },
+                  h('div', { className: 'drg-setting-title' }, readText(t, 'config.gate.title')),
+                  h('p', { className: 'drg-setting-desc' }, readText(t, 'config.gate.desc')),
+                ),
+                h(ConfigSegmented, {
+                  label: readText(t, 'config.gate.title'),
+                  value: value.restatementGate,
+                  disabled: saving,
+                  options: [
+                    { value: 'strict', label: readText(t, 'config.gate.strict'), desc: readText(t, 'config.gate.strict.desc') },
+                    { value: 'readonly', label: readText(t, 'config.gate.readonly'), desc: readText(t, 'config.gate.readonly.desc') },
+                    { value: 'off', label: readText(t, 'config.gate.off'), desc: readText(t, 'config.gate.off.desc') },
+                  ],
+                  onChange: (next) => update({ restatementGate: next }),
+                }),
+              ),
+              h(ConfigNumberSetting, {
+                t,
+                label: readText(t, 'config.readonly.calls.title'),
+                description: readText(t, 'config.readonly.calls.desc'),
+                invalidText: readText(t, 'config.readonly.invalid'),
+                value: value.readonlyMaxCalls,
+                min: 1,
+                max: 50,
+                unit: readText(t, 'config.unit.calls'),
+                disabled: saving || value.restatementGate !== 'readonly',
+                onCommit: (number) => update({ readonlyMaxCalls: number }),
+              }),
+              h(ConfigNumberSetting, {
+                t,
+                label: readText(t, 'config.readonly.seconds.title'),
+                description: readText(t, 'config.readonly.seconds.desc'),
+                invalidText: readText(t, 'config.readonly.invalidSeconds'),
+                value: value.readonlyMaxSeconds,
+                min: 5,
+                max: 600,
+                unit: readText(t, 'config.unit.seconds'),
+                disabled: saving || value.restatementGate !== 'readonly',
+                onCommit: (number) => update({ readonlyMaxSeconds: number }),
               }),
               h('div', {
                 className: 'drg-config-status' + (saveError !== null ? ' drg-status-error' : ''),
@@ -531,7 +684,7 @@ window.__ModuleLoader__.load({
 
     function BundleConfigSeat(props) {
       if (props.view === 'summary') return null
-      return h(RigorConfigPage, props)
+      return h(ExpertConfigPage, props)
     }
 
     const CSS = `
@@ -778,6 +931,76 @@ window.__ModuleLoader__.load({
   opacity: 0.55;
   cursor: default;
 }
+.drg-setting-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.drg-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.drg-seg-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.drg-seg-btn:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+}
+.drg-seg-btn-on {
+  border-color: var(--dsw-alias-state-business-primary, #4d6bfe);
+  color: var(--dsw-alias-state-business-primary, #4d6bfe);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4d6bfe) 10%, transparent);
+}
+.drg-seg-btn:focus-visible,
+.drg-num-input:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
+  outline-offset: 2px;
+}
+.drg-seg-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.drg-num {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.drg-num-input {
+  width: 78px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, #1c2733);
+  font: inherit;
+  font-size: 13px;
+  text-align: right;
+}
+.drg-num-input:disabled {
+  opacity: 0.55;
+}
+.drg-num-unit {
+  color: var(--dsw-alias-label-secondary, #5a6c7d);
+  font-size: 13px;
+}
+.drg-setting-invalid {
+  margin: 4px 0 0;
+  color: var(--dsw-alias-state-error-primary, #d03050);
+  font-size: 12px;
+  line-height: 1.5;
+}
 .drg-config-status {
   min-height: 20px;
   padding-top: 2px;
@@ -825,32 +1048,32 @@ window.__ModuleLoader__.load({
 
         ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
           name: 'conversation.input.right',
-          id: 'dsh-expert-mode',
+          id: 'dsh-plugin-expert-mode',
           order: 10,
           locale: NS,
           inject: (sessionId) => ({
             execute: (command) => ctx.remote.commands.execute(sessionId, command, []),
           }),
-        }, RigorSwitch))
+        }, ExpertSwitch))
 
         ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
           name: 'conversation.composer.dock',
-          id: 'dsh-expert-mode-progress',
+          id: 'dsh-plugin-expert-mode-progress',
           order: 20,
           locale: NS,
         }, ProgressDock))
 
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
-          id: 'dsh-expert-mode',
+          id: 'dsh-plugin-expert-mode',
           order: 300,
           label: () => '专家模式',
           locale: NS,
-        }, RigorConfigPage))
+        }, ExpertConfigPage))
 
         ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
           name: 'plugins.bundle.config',
-          key: 'dsh-expert-mode',
+          key: 'dsh-plugin-expert-mode',
           locale: NS,
         }, BundleConfigSeat))
       },
