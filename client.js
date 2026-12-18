@@ -1,314 +1,237 @@
 /**
- * dsh-plugin-expert-mode — client half.
+ * dsh-plugin-align-first — client half.
  *
- * 输入框右侧的「专家」按钮、会话状态显示，以及配置页。
+ * 输入框右侧的「需求对齐」按钮（开关 + 思考分析时间上限拖拽条/手动填写）、
+ * 会话剩余时间显示，以及设置页（只保留“新对话默认开启”一个开关）。
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-plugin-expert-mode',
+  id: 'dsh-plugin-align-first',
   factory: (require) => {
     const React = require('react')
     const h = React.createElement
-    const NS = 'dsh-plugin-expert-mode'
-    const STYLE_ID = 'dsh-plugin-expert-mode-style'
-    const CONFIG_URL = '/api/dsh-plugin-expert-mode/config'
-    const WORKSPACES_URL = '/api/dsh-plugin-expert-mode/workspaces'
+    const NS = 'dsh-plugin-align-first'
+    const STYLE_ID = 'dsh-plugin-align-first-style'
+    const CONFIG_URL = '/api/dsh-plugin-align-first/config'
+    const DEFAULT_TIME_LIMIT_SECONDS = 120
+    const MIN_TIME_LIMIT_SECONDS = 10
+    const MAX_TIME_LIMIT_SECONDS = 600
 
     const zh = {
-      'chip.on': '专家模式：已开启，点击关闭',
-      'chip.off': '专家模式：已关闭，点击开启',
-      'chip.onPending': '专家模式：正在开启…',
-      'chip.offPending': '专家模式：正在关闭…',
-      'chip.label': '专家',
-      'chip.label.on': '专家',
-      'chip.error': '操作失败，请再试一次',
+      'time.seconds': '{n} 秒',
+      'time.minutes': '{n} 分钟',
+      'time.minutesSeconds': '{m} 分 {s} 秒',
 
-      'progress.interrupted': '已收到你的新消息，正在停下来按你说的处理',
-      'progress.restatingBusy': '已收到新消息，正在调整',
-      'progress.query': '专家模式：只读查看中（不改文件、不执行命令）',
-      'progress.waitingConfirm': '专家模式：等你确认',
+      'chip.label': '需求对齐',
+      'chip.off': '已关闭，点一下开启',
+      'chip.on': '已开启 · 上限 {duration}，点一下调整',
+      'chip.pending': '处理中…',
+      'chip.error': '操作失败，再试一次',
+      'chip.menu.title': '需求对齐',
+      'chip.menu.toggle': '开启需求对齐模式',
+      'chip.menu.enabled': '已开',
+      'chip.menu.disabled': '已关',
+      'chip.menu.desc': '先查清、对好需求，等你确认再动手。工具只用来调研，不能直接干活；到点停工具，让 AI 收尾。',
+      'chip.menu.timeTitle': '最多想多久',
+      'chip.menu.timeDesc': '每轮从你发消息开始算，10 秒～10 分钟。确认后的执行不受限。',
+      'chip.menu.timeOffHint': '开启后可调时间。',
+      'chip.menu.min': '10 秒',
+      'chip.menu.max': '10 分钟',
+      'chip.menu.unit': '秒',
+      'chip.menu.manual': '直接填',
+      'chip.menu.invalid': '填 10～600 的整数（秒）',
+      'chip.menu.saving': '保存中…',
+      'chip.menu.current': '现在：{duration}',
+      'chip.menu.remaining': '本轮还剩 {time}',
+      'chip.menu.expired': '时间到，收尾中',
+      'chip.menu.visualTitle': '画图说明',
+      'chip.menu.visualDesc': '回复时用示意图、HTML、表格帮你理解。',
+
+      'progress.interrupted': '收到新消息，正在停下处理',
+      'progress.restatingBusy': '正在按新消息调整需求',
+      'progress.query': '调研中 · 剩 {time}',
+      'progress.waitingConfirm': '等你确认',
       'progress.busy': '正在干活',
       'progress.stepLabel': '第 {n} 步',
-      'progress.budget.readonly': '只读查看 {used}/{max} · 剩余 {seconds} 秒',
-      'progress.budget.query': '只读查询 {used}/{max} · 剩余 {seconds} 秒',
-      'progress.budget.deep': '深度调研 {used}/{max} · 剩余 {seconds} 秒',
-      'progress.short.busy': '正在干活',
+      'progress.timer': '{phase} · 剩 {time}',
+      'progress.phase.align': '调研对齐',
+      'progress.phase.query': '查现状',
+      'progress.detail.timer': '本轮还剩 {time}（上限 {duration}，已用 {elapsed}）',
+      'progress.expired': '本轮时间到，正在用文字收尾（上限 {duration}）',
       'progress.short.interrupted': '正在停下处理',
-      'progress.short.restatingBusy': '正在调整',
+      'progress.short.expired': '时间到，收尾中',
+      'progress.short.restatingBusy': '正在调整需求',
       'progress.short.waitingConfirm': '等你确认',
-      'progress.short.query': '只读查看中',
-      'progress.short.budget.readonly': '只读 {used}/{max}',
-      'progress.short.budget.query': '查询 {used}/{max}',
-      'progress.short.budget.deep': '调研 {used}/{max}',
-      'progress.detailLabel': '完整进度',
+      'progress.short.query': '查现状 · 剩 {time}',
+      'progress.short.busy': '正在干活',
+      'progress.detailLabel': '详情',
 
-      'config.title': '专家模式',
-      'config.intro': '按专家的方法做事：先完整复述需求等你确认，挖出你没说出口的需求，用专业语言重写，往深处做，并拿可检验的证据说话。边做边汇报是全局能力，开不开专家模式都会生效。',
-      'config.help.open': '查看说明',
-      'config.help.title': '关于专家模式',
+      'config.title': '需求对齐模式',
+      'config.intro': '先调研、对齐需求，等你确认再动手。工具只能用来调研，不能直接干活；到点停工具，让 AI 用文字收尾。',
+      'config.help.open': '说明',
+      'config.help.title': '需求对齐模式',
       'config.help.close': '关闭',
-      'config.purposeTitle': '它有什么用',
-      'config.purpose.noPatch.title': '不做最小修补',
-      'config.purpose.noPatch.desc': '不默认最小改动、不打补丁，先看问题本质，再给结构上能真正解决问题的方案。',
-      'config.purpose.restate.title': '先复述，再动手',
-      'config.purpose.restate.desc': '新会话会自动读取当前工作区的 AGENTS.md、CONTEXT.md、README.md 和根目录列表；收到新需求或改动，还可以在预算内只读补充查看，再整体复述目标和要解决的问题；复述里出现你听不懂的专业术语时，会在后面用「术语说明」要点逐条简短解释；确认前不能改文件或执行命令（默认档位），只有 AI 先真正输出复述、且之后没再调工具，你回复纯确认（如“确定”）才动手；没复述时回复“继续”“确认”不会解除门禁。只是提问或查现状时按查询预算直接只读查看并回答。',
-      'config.purpose.hidden.title': '挖出没说出口的需求',
-      'config.purpose.hidden.desc': '主动说出你真正想要但没说的需求，并告诉你：怎么决定、从哪拿信息、怎么检查结果。',
-      'config.purpose.terms.title': '用专家的话重写需求',
-      'config.purpose.terms.desc': '你表达不清时，给你 8～12 个这个领域的专业词，用专业语言重写你的需求；回答保持有结构、简洁、好懂。',
-      'config.purpose.deeper.title': '往深处做',
-      'config.purpose.deeper.desc': '说出顶级专家会做、但你没问的事：该看的一手材料、具体方法，和能证明结果正确的证据。',
-      'config.purpose.evidence.title': '拿证据说话',
-      'config.purpose.evidence.desc': '所有结论都给可检验的证据，不只说“已完成”。',
-      'config.purpose.progress.title': '边干边报进度（全局生效）',
-      'config.purpose.progress.desc': '不管开没开专家模式都会生效：执行时按阶段用一句话告诉你做到哪了、发现了什么、下一步做什么；若连续多步不吭声，会先被拦一下，让它先报再继续。',
-      'config.purpose.interrupt.title': '中途可以叫停或改需求',
-      'config.purpose.interrupt.desc': '执行中你发来不是纯确认的消息，它会先停下：叫停就停手一句话说明，之后回复“继续”才接着做；改需求就把已确认内容和变更整合成新的整体需求重新复述等你确认；问进展或只提问就先只读查看并回你一句。',
-      'config.usageTitle': '怎么开启和关闭',
-      'config.usage.button': '在对话输入框右侧，点「专家」按钮。',
-      'config.usage.command': '也可以输入 /expert 开启，/expert off 关闭，或直接输入 /expert 后面跟需求，把需求交给 AI。',
-      'config.usage.scope': '它是按对话单独开关的。一个对话开了，不影响别的对话；也不会改变你能用的功能，只是在你确认复述前拦住改文件、执行命令这类操作。关闭专家模式只撤掉复述确认这些专家规则；「边做边汇报」是全局的，关了也照常生效。',
+      'config.purposeTitle': '怎么工作',
+      'config.purpose.restate.title': '先说清，再确认',
+      'config.purpose.restate.desc': '先调研再完整复述需求；你纯确认后，它会再完整说一遍需求，然后直接开工。',
+      'config.purpose.tools.title': '工具只用来调研',
+      'config.purpose.tools.desc': '不限工具种类和次数；确认前只能查资料、看现状、对需求，不能改文件或系统。',
+      'config.purpose.time.title': '时间到了就收尾',
+      'config.purpose.time.desc': '每轮从你发消息开始算，10 秒～10 分钟，默认 2 分钟。每一步都告诉 AI 还剩多久；到点拦住工具，让它用文字给结论。',
+      'config.purpose.visual.title': '画图说明',
+      'config.purpose.visual.desc': '按钮菜单里的开关。打开后用示意图、HTML、表格等辅助说明；没工具就用文本图或表格代替。',
+      'config.purpose.progress.title': '边做边汇报',
+      'config.purpose.progress.desc': '默认关闭。打开后，AI 干活时按阶段报一句进度；连续几步不吭声会被拦下提醒。',
+      'config.purpose.interrupt.title': '中途可叫停或改需求',
+      'config.purpose.interrupt.desc': '收到新消息先停下：叫停就停手；改需求就合并后重新复述等确认；问进展就报一句进度。',
+      'config.usageTitle': '怎么用',
+      'config.usage.button': '点输入框右边「需求对齐」：开关、时间上限、画图说明都在菜单里。',
+      'config.usage.command': '也可用 /expert on|off、/expert limit 120、/expert visual on|off；/expert 后直接写需求会开启并发送。',
+      'config.usage.scope': '开关、时间上限、画图说明按对话生效；边做边汇报用下面开关控制。',
       'config.settingsTitle': '设置',
-      'config.group.general.title': '常规',
-      'config.group.general.why': '控制默认是否开启专家模式、哪些工作区默认开启，以及输入框里是否显示按钮。',
-      'config.group.new.title': '新需求或改动',
-      'config.group.new.why': '新需求先只读了解项目，再复述给你确认；限制次数和时长，免得等太久。',
-      'config.group.query.title': '纯查询',
-      'config.group.query.why': '纯查询不用确认，可直接只读查看；也限时限次，避免查太久。',
-      'config.group.deep.title': '深度调研',
-      'config.group.deep.why': '默认关闭；你明确说“先调研一下”时才用，给更大的查看预算。',
-      'config.defaultOn.title': '新对话默认开启专家模式',
-      'config.defaultOn.desc': '打开后所有新对话都开启；关闭时由下面的名单决定。',
-      'config.workspaces.title': '默认开启专家模式的工作区',
-      'config.workspaces.desc': '总开关关闭时生效：名单里的工作区新对话自动开启。',
-      'config.workspaces.disabled': '总开关已打开，名单置灰不生效；关闭后可编辑。',
-      'config.workspaces.empty': '名单为空，所有工作区的新对话都默认不打开。',
-      'config.workspaces.add': '添加工作区',
-      'config.workspaces.remove': '移除',
-      'config.workspaces.modalTitle': '选择工作区',
-      'config.workspaces.modalDesc': '勾选工作区，点「保存」生效（只列 DSH 左侧栏未删除的工作区）。',
-      'config.workspaces.cancel': '取消',
-      'config.workspaces.save': '保存',
-      'config.workspaces.close': '关闭',
-      'config.workspaces.retry': '重试',
-      'config.workspaces.loading': '正在读取工作区列表…',
-      'config.workspaces.placeholder': '输入工作区路径，例如 G:\\项目目录',
-      'config.workspaces.manualTitle': '手动填写路径',
-      'config.workspaces.manualAdd': '添加路径',
-      'config.workspaces.noOptions': '没有可勾选的工作区（DSH 左侧栏里还没有工作区），可以在下面手动填写路径添加。',
-      'config.workspaces.loadFailed': '工作区列表暂时读不到，可以在下面手动填写路径添加。',
-      'config.workspaces.invalid': '请输入工作区路径。',
-      'config.workspaces.duplicate': '这个工作区已经在列表里了。',
-      'config.showButton.title': '显示输入框里的「专家」按钮',
-      'config.showButton.desc': '关闭后仍可用 /expert 开关。',
-      'config.gate.title': '确认前门禁',
-      'config.gate.why': '先确认需求再动手，避免理解偏了乱改。',
-      'config.gate.field.title': '门禁档位',
-      'config.gate.desc': '只读查看只包括读文件、列目录、搜索和看图；改文件和执行命令始终拦住。',
-      'config.gate.strict': '禁止任何工具',
-      'config.gate.strict.desc': '确认前什么工具都不能用。',
-      'config.gate.readonly': '允许只读查看（推荐）',
-      'config.gate.readonly.desc': '可在预算内只读查看，用完就停下复述。',
-      'config.gate.off': '不拦工具',
-      'config.gate.off.desc': '确认前也能调用工具，只保留复述提示。',
-      'config.readonly.calls.title': '只读调用上限',
-      'config.readonly.calls.desc': '范围 1～50，默认 4。',
-      'config.readonly.seconds.title': '只读时长上限',
-      'config.readonly.seconds.desc': '范围 5～600 秒，默认 20 秒。',
-      'config.query.calls.title': '只读调用上限',
-      'config.query.calls.desc': '范围 1～50，默认 15。',
-      'config.query.seconds.title': '只读时长上限',
-      'config.query.seconds.desc': '范围 5～600 秒，默认 120 秒。',
-      'config.deep.title': '开启深度调研',
-      'config.deep.desc': '仅在你明确要求调研时生效。',
-      'config.deep.calls.title': '只读调用上限',
-      'config.deep.calls.desc': '范围 1～50，默认 30。',
-      'config.deep.seconds.title': '只读时长上限',
-      'config.deep.seconds.desc': '范围 5～600 秒，默认 300 秒。',
-      'config.deep.disabledHint': '需先开启深度调研，且门禁选「允许只读查看」。',
-      'config.readonly.disabledHint': '门禁选「允许只读查看」时才生效。',
-      'config.readonly.invalid': '请输入 1～50 的整数',
-      'config.readonly.invalidSeconds': '请输入 5～600 的整数',
-      'config.unit.calls': '次',
-      'config.unit.seconds': '秒',
-      'config.loading': '正在读取设置…',
-      'config.loadFailed': '暂时读不到设置，请点下面的按钮重试。',
+      'config.defaultOn.title': '新对话默认开启需求对齐模式',
+      'config.defaultOn.desc': '只影响之后新开的对话。',
+      'config.defaultOn.note': '时间上限默认 2 分钟，在按钮菜单里改。',
+      'config.progress.title': '边做边汇报',
+      'config.progress.desc': '打开后，AI 干活时按阶段报一句进度；默认关闭。',
+      'config.progress.note': '',
+      'config.loading': '读取设置…',
+      'config.loadFailed': '读不到设置，点下面重试。',
       'config.retry': '重试',
-      'config.saving': '正在保存…',
-      'config.autoSave': '改动会自动保存。',
-      'config.saveFailed': '保存失败，请再试一次。',
-      'config.version.label': '当前运行版本',
-      'config.gate.current': '当前门禁档位',
+      'config.saving': '保存中…',
+      'config.autoSave': '自动保存。',
+      'config.saveFailed': '保存失败，再试一次。',
+      'config.version.label': '版本',
     }
 
     const en = {
-      'chip.on': 'Expert mode: on — click to turn off',
-      'chip.off': 'Expert mode: off — click to turn on',
-      'chip.onPending': 'Expert mode: turning on…',
-      'chip.offPending': 'Expert mode: turning off…',
-      'chip.label': 'Expert',
-      'chip.label.on': 'Expert',
-      'chip.error': 'Could not update Expert mode. Please try again.',
+      'time.seconds': '{n} s',
+      'time.minutes': '{n} min',
+      'time.minutesSeconds': '{m} min {s} s',
 
-      'progress.interrupted': 'Got your new message — stopping to handle it',
-      'progress.restatingBusy': 'Got a new message — adjusting',
-      'progress.query': 'Expert mode: read-only lookup (no edits, no commands)',
-      'progress.waitingConfirm': 'Expert mode: waiting for your confirmation',
+      'chip.label': 'Align',
+      'chip.off': 'Off · click to turn on',
+      'chip.on': 'On · limit {duration} · click to adjust',
+      'chip.pending': 'Working…',
+      'chip.error': 'Failed. Try again.',
+      'chip.menu.title': 'Requirements alignment',
+      'chip.menu.toggle': 'Turn on requirements alignment mode',
+      'chip.menu.enabled': 'On',
+      'chip.menu.disabled': 'Off',
+      'chip.menu.desc': 'Research first, align the request, wait for your OK. Tools are only for research, never for doing the work. When time is up, tools are blocked and the AI wraps up in text.',
+      'chip.menu.timeTitle': 'Max thinking time',
+      'chip.menu.timeDesc': 'Restarts each turn. 10 s to 10 min. Work after confirmation is not limited.',
+      'chip.menu.timeOffHint': 'Turn the mode on to set time.',
+      'chip.menu.min': '10 s',
+      'chip.menu.max': '10 min',
+      'chip.menu.unit': 's',
+      'chip.menu.manual': 'Type it',
+      'chip.menu.invalid': 'Enter a whole number from 10 to 600 (seconds)',
+      'chip.menu.saving': 'Saving…',
+      'chip.menu.current': 'Now: {duration}',
+      'chip.menu.remaining': '{time} left this turn',
+      'chip.menu.expired': 'Time is up; wrapping up',
+      'chip.menu.visualTitle': 'Visual aid',
+      'chip.menu.visualDesc': 'Use diagrams, HTML or tables to help explain.',
+
+      'progress.interrupted': 'Got a new message; stopping to handle it',
+      'progress.restatingBusy': 'Adjusting the request to your new message',
+      'progress.query': 'Researching · {time} left',
+      'progress.waitingConfirm': 'Waiting for your OK',
       'progress.busy': 'Working',
       'progress.stepLabel': 'step {n}',
-      'progress.budget.readonly': 'Read-only lookup {used}/{max} · {seconds}s left',
-      'progress.budget.query': 'Read-only query {used}/{max} · {seconds}s left',
-      'progress.budget.deep': 'Deep research {used}/{max} · {seconds}s left',
-      'progress.short.busy': 'Working',
+      'progress.timer': '{phase} · {time} left',
+      'progress.phase.align': 'Aligning',
+      'progress.phase.query': 'Checking',
+      'progress.detail.timer': '{time} left this turn (limit {duration}, used {elapsed})',
+      'progress.expired': 'Time is up; wrapping up in text (limit {duration})',
       'progress.short.interrupted': 'Stopping',
+      'progress.short.expired': 'Time up · wrapping',
       'progress.short.restatingBusy': 'Adjusting',
       'progress.short.waitingConfirm': 'Waiting',
-      'progress.short.query': 'Read-only',
-      'progress.short.budget.readonly': 'Lookup {used}/{max}',
-      'progress.short.budget.query': 'Query {used}/{max}',
-      'progress.short.budget.deep': 'Research {used}/{max}',
-      'progress.detailLabel': 'Full progress',
+      'progress.short.query': 'Checking · {time} left',
+      'progress.short.busy': 'Working',
+      'progress.detailLabel': 'Details',
 
-      'config.title': 'Expert mode',
-      'config.intro': 'Acts like an expert: restates the full request and waits for your confirmation first, uncovers what you did not say, rewrites it in professional terms, goes deeper, and backs claims with evidence. Reporting progress while working is global and stays on whether Expert mode is on or off.',
-      'config.help.open': 'View details',
-      'config.help.title': 'About Expert mode',
+      'config.title': 'Requirements alignment',
+      'config.intro': 'Research and align the request first; act only after your OK. Tools are only for research, never for doing the work. When time is up, tools are blocked and the AI wraps up in text.',
+      'config.help.open': 'Info',
+      'config.help.title': 'Requirements alignment',
       'config.help.close': 'Close',
-      'config.purposeTitle': 'What it does',
-      'config.purpose.noPatch.title': 'No quick patches',
-      'config.purpose.noPatch.desc': 'Does not default to the smallest change or a patch. It looks at the root cause first and proposes a structurally sound fix.',
-      'config.purpose.restate.title': 'Restate before acting',
-      'config.purpose.restate.desc': 'A new conversation automatically reads the workspace AGENTS.md, CONTEXT.md, README.md and the top-level directory list; on any new request or change it may also do a bounded read-only look at current state, then restate the goal and the problem in full. If the restatement uses technical terms you may not understand, it adds a short "Term notes" bullet list explaining each term. A plain confirmation such as "OK" lifts the gate only after the AI has produced the restatement without another tool call; before that, edits and commands stay blocked and words like "continue" do not unlock it (in the default mode). Pure questions are answered after a read-only look under the query budget.',
-      'config.purpose.hidden.title': 'Uncover unspoken needs',
-      'config.purpose.hidden.desc': 'Points out what you likely want but did not say, and tells you how to decide, where to get information, and how to check the result.',
-      'config.purpose.terms.title': 'Rewrite the request in expert terms',
-      'config.purpose.terms.desc': 'When your request is unclear, offers 8–12 professional terms used by experts in that field and rewrites it in professional language; answers stay structured, concise, and easy to read.',
-      'config.purpose.deeper.title': 'Go deeper',
-      'config.purpose.deeper.desc': 'Mentions what a top expert would do but you did not ask: first-hand materials to read, concrete methods, and objective evidence that the result is correct.',
-      'config.purpose.evidence.title': 'Back claims with evidence',
-      'config.purpose.evidence.desc': 'Gives checkable evidence for every conclusion, not just "done".',
-      'config.purpose.progress.title': 'Report progress while working (always on)',
-      'config.purpose.progress.desc': 'Works whether Expert mode is on or off: during execution it reports in one sentence at each stage what is done, what was found, and what is next; if it stays silent for several steps, a tool call is held until it reports first.',
-      'config.purpose.interrupt.title': 'Interrupt or change the request mid-run',
-      'config.purpose.interrupt.desc': 'A new message that is not a plain confirmation stops the run first: for stop, it halts and says so, and resumes only when you say "continue"; for a change, it merges the confirmed parts with the change into a new full restatement and waits for your confirmation; for a status or other question, it looks read-only and answers first.',
-      'config.usageTitle': 'Turn it on or off',
-      'config.usage.button': 'Click the "Expert" button on the right side of the message box.',
-      'config.usage.command': 'Or type /expert to turn it on, /expert off to turn it off, or /expert followed by your request to send it to the AI.',
-      'config.usage.scope': 'It is switched per conversation. Turning it on here does not affect other conversations or the features you can use; it only holds edits and commands until you confirm the restatement. Turning Expert mode off removes only the expert rules such as restating and confirming; reporting progress while working is global and stays on.',
+      'config.purposeTitle': 'How it works',
+      'config.purpose.restate.title': 'Restate, then confirm',
+      'config.purpose.restate.desc': 'It researches, then restates the full request. After your plain OK, it prints the full request again and starts work right away.',
+      'config.purpose.tools.title': 'Tools only for research',
+      'config.purpose.tools.desc': 'No limit on tool type or count. Before your OK it may only read, check and analyze, never change files or systems.',
+      'config.purpose.time.title': 'Wrap up when time is up',
+      'config.purpose.time.desc': 'Restarts each turn; 10 s to 10 min, default 2 min. The AI is told the time left at every step; when time is up, tools are blocked and it must answer in text.',
+      'config.purpose.visual.title': 'Visual aid',
+      'config.purpose.visual.desc': 'A switch in the button menu. When on, the AI may use diagrams, HTML or tables to help explain; without tools it uses text diagrams or tables.',
+      'config.purpose.progress.title': 'Progress reports',
+      'config.purpose.progress.desc': 'Off by default. When on, the AI reports one progress line per stage; several silent tool steps get one hold to report first.',
+      'config.purpose.interrupt.title': 'Stop or change mid-run',
+      'config.purpose.interrupt.desc': 'A new message stops the run first: stop halts it; a change is merged into a new full restatement and waits for your OK; a status question gets one progress line.',
+      'config.usageTitle': 'How to use it',
+      'config.usage.button': 'Click "Align" beside the message box: mode, time limit and visual aid are all in the menu.',
+      'config.usage.command': 'Or type /expert on|off, /expert limit 120, /expert visual on|off; /expert plus request text turns the mode on and sends it.',
+      'config.usage.scope': 'Mode, time limit and visual aid are per conversation; progress reports are controlled by the settings switch below.',
       'config.settingsTitle': 'Settings',
-      'config.group.general.title': 'General',
-      'config.group.general.why': 'Controls whether Expert mode starts on, which workspaces start on by default, and whether the message-box button is shown.',
-      'config.group.new.title': 'New request or change',
-      'config.group.new.why': 'A new request can look around read-only before restating for your OK; capped so you do not wait long.',
-      'config.group.query.title': 'Pure query',
-      'config.group.query.why': 'A pure query needs no confirmation and can look read-only right away; still capped in calls and time.',
-      'config.group.deep.title': 'Deep research',
-      'config.group.deep.why': 'Off by default; used only when you ask to research first, with a larger budget.',
-      'config.defaultOn.title': 'On by default for new conversations',
-      'config.defaultOn.desc': 'When on, all new conversations start with Expert mode on; when off, the list below decides.',
-      'config.workspaces.title': 'Workspaces where new conversations start on by default',
-      'config.workspaces.desc': 'Active only while the switch above is off: new conversations in listed workspaces start on.',
-      'config.workspaces.disabled': 'The switch above is on, so this list is muted and inactive; turn it off to edit.',
-      'config.workspaces.empty': 'The list is empty, so new conversations start off in every workspace.',
-      'config.workspaces.add': 'Add workspace',
-      'config.workspaces.remove': 'Remove',
-      'config.workspaces.modalTitle': 'Choose workspaces',
-      'config.workspaces.modalDesc': 'Check workspaces and click Save (only workspaces not deleted from the DSH sidebar are shown).',
-      'config.workspaces.cancel': 'Cancel',
-      'config.workspaces.save': 'Save',
-      'config.workspaces.close': 'Close',
-      'config.workspaces.retry': 'Retry',
-      'config.workspaces.loading': 'Loading workspaces…',
-      'config.workspaces.placeholder': 'Enter a workspace path, e.g. G:\\projects\\demo',
-      'config.workspaces.manualTitle': 'Enter a path manually',
-      'config.workspaces.manualAdd': 'Add path',
-      'config.workspaces.noOptions': 'No workspaces to check (the DSH sidebar has no workspaces yet). You can enter a path below.',
-      'config.workspaces.loadFailed': 'Could not load the workspace list. You can still enter a path below.',
-      'config.workspaces.invalid': 'Enter a workspace path.',
-      'config.workspaces.duplicate': 'This workspace is already on the list.',
-      'config.showButton.title': 'Show the Expert button in the message box',
-      'config.showButton.desc': 'When off, /expert still works.',
-      'config.gate.title': 'Gate before confirmation',
-      'config.gate.why': 'Confirms the goal before acting, so it does not edit the wrong thing.',
-      'config.gate.field.title': 'Gate level',
-      'config.gate.desc': 'Read-only covers reading files, listing folders, searching and viewing images; edits and commands are always blocked.',
-      'config.gate.strict': 'Block all tools',
-      'config.gate.strict.desc': 'No tool may run before confirmation.',
-      'config.gate.readonly': 'Allow read-only lookup (recommended)',
-      'config.gate.readonly.desc': 'May read only within budget, then stops to restate.',
-      'config.gate.off': 'Do not block tools',
-      'config.gate.off.desc': 'Tools are allowed before confirmation; only the restatement prompt remains.',
-      'config.readonly.calls.title': 'Read-only call limit',
-      'config.readonly.calls.desc': 'Range 1–50, default 4.',
-      'config.readonly.seconds.title': 'Read-only time limit',
-      'config.readonly.seconds.desc': 'Range 5–600 s, default 20 s.',
-      'config.query.calls.title': 'Read-only call limit',
-      'config.query.calls.desc': 'Range 1–50, default 15.',
-      'config.query.seconds.title': 'Read-only time limit',
-      'config.query.seconds.desc': 'Range 5–600 s, default 120 s.',
-      'config.deep.title': 'Enable deep research',
-      'config.deep.desc': 'Only applies when you explicitly ask to research.',
-      'config.deep.calls.title': 'Read-only call limit',
-      'config.deep.calls.desc': 'Range 1–50, default 30.',
-      'config.deep.seconds.title': 'Read-only time limit',
-      'config.deep.seconds.desc': 'Range 5–600 s, default 300 s.',
-      'config.deep.disabledHint': 'Turn on Deep research and set the gate to "Allow read-only lookup" first.',
-      'config.readonly.disabledHint': 'Only active when the gate allows read-only lookup.',
-      'config.readonly.invalid': 'Enter an integer from 1 to 50',
-      'config.readonly.invalidSeconds': 'Enter an integer from 5 to 600',
-      'config.unit.calls': 'calls',
-      'config.unit.seconds': 'sec',
+      'config.defaultOn.title': 'Turn on requirements alignment by default for new conversations',
+      'config.defaultOn.desc': 'Only affects conversations started afterwards.',
+      'config.defaultOn.note': 'Default time limit is 2 minutes; change it in the button menu.',
+      'config.progress.title': 'Report progress while working',
+      'config.progress.desc': 'When on, the AI reports one progress line per stage. Off by default.',
+      'config.progress.note': '',
       'config.loading': 'Loading settings…',
-      'config.loadFailed': 'Could not load settings. Try again below.',
+      'config.loadFailed': 'Could not load settings. Retry below.',
       'config.retry': 'Retry',
       'config.saving': 'Saving…',
-      'config.autoSave': 'Changes are saved automatically.',
-      'config.saveFailed': 'Could not save. Please try again.',
-      'config.version.label': 'Running version',
-      'config.gate.current': 'Current gate',
+      'config.autoSave': 'Saved automatically.',
+      'config.saveFailed': 'Could not save. Try again.',
+      'config.version.label': 'Version',
+    }
+
+    function clampLimit(value) {
+      const number = Number(value)
+      if (!Number.isFinite(number)) return DEFAULT_TIME_LIMIT_SECONDS
+      return Math.min(MAX_TIME_LIMIT_SECONDS, Math.max(MIN_TIME_LIMIT_SECONDS, Math.round(number)))
+    }
+
+    function validLimit(value) {
+      return Number.isInteger(value) && value >= MIN_TIME_LIMIT_SECONDS && value <= MAX_TIME_LIMIT_SECONDS
+    }
+
+    function fillText(t, key, values) {
+      let text = readText(t, key)
+      for (const name of Object.keys(values ?? {})) {
+        text = text.split('{' + name + '}').join(String(values[name]))
+      }
+      return text
+    }
+
+    function formatDuration(t, totalSeconds) {
+      const total = Math.max(0, Math.round(Number(totalSeconds) || 0))
+      if (total < 60) return fillText(t, 'time.seconds', { n: total })
+      const minutes = Math.floor(total / 60)
+      const seconds = total % 60
+      if (seconds === 0) return fillText(t, 'time.minutes', { n: minutes })
+      return fillText(t, 'time.minutesSeconds', { m: minutes, s: seconds })
+    }
+
+    function formatClock(seconds) {
+      const total = Math.max(0, Math.ceil(seconds))
+      const minutes = Math.floor(total / 60)
+      const rest = total % 60
+      return minutes + ':' + (rest < 10 ? '0' + rest : String(rest))
     }
 
     function normalizeConfigValue(value) {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
-      const intOr = (input, min, max, fallback) => (Number.isInteger(input) && input >= min && input <= max ? input : fallback)
       return {
         defaultOnNewSession: value.defaultOnNewSession === true,
-        defaultOnWorkspaces: Array.isArray(value.defaultOnWorkspaces)
-          ? value.defaultOnWorkspaces.filter((item) => typeof item === 'string' && item.trim() !== '')
-          : [],
-        showInputButton: value.showInputButton !== false,
-        restatementGate: value.restatementGate === 'strict' || value.restatementGate === 'off' ? value.restatementGate : 'readonly',
-        readonlyMaxCalls: intOr(value.readonlyMaxCalls, 1, 50, 4),
-        readonlyMaxSeconds: intOr(value.readonlyMaxSeconds, 5, 600, 20),
-        queryMaxCalls: intOr(value.queryMaxCalls, 1, 50, 15),
-        queryMaxSeconds: intOr(value.queryMaxSeconds, 5, 600, 120),
-        deepResearch: value.deepResearch === true,
-        deepResearchMaxCalls: intOr(value.deepResearchMaxCalls, 1, 50, 30),
-        deepResearchMaxSeconds: intOr(value.deepResearchMaxSeconds, 5, 600, 300),
+        progressReportEnabled: value.progressReportEnabled === true,
         version: typeof value.version === 'string' ? value.version : 'unknown',
       }
-    }
-
-    function cleanWorkspacePath(value) {
-      let text = typeof value === 'string' ? value.trim() : ''
-      if (text.length >= 2) {
-        const first = text[0]
-        const last = text[text.length - 1]
-        if ((first === '"' && last === '"') || (first === "'" && last === "'")) text = text.slice(1, -1).trim()
-      }
-      if (text.length > 1 && /[\\/]$/.test(text) && !/^[a-zA-Z]:[\\/]$/.test(text)) text = text.replace(/[\\/]+$/, '')
-      return text
-    }
-
-    function workspaceKey(value) {
-      let text = cleanWorkspacePath(value).replace(/\\/g, '/')
-      if (text === '') return ''
-      const unc = text.startsWith('//')
-      text = text.replace(/\/+/g, '/')
-      if (unc) text = '/' + text
-      if (text.length > 1 && text.endsWith('/') && !/^[a-zA-Z]:\/$/.test(text)) text = text.replace(/\/+$/, '')
-      if (/^[a-zA-Z]:/.test(text)) text = text[0].toLowerCase() + text.slice(1)
-      return /^[a-zA-Z]:\//.test(text) || text.startsWith('//') ? text.toLowerCase() : text
     }
 
     function configErrorMessage(payload, fallback) {
@@ -358,37 +281,6 @@ window.__ModuleLoader__.load({
       return value
     }
 
-    async function requestWorkspaces() {
-      const response = await fetch(WORKSPACES_URL, {
-        method: 'GET',
-        credentials: 'same-origin',
-        headers: { accept: 'application/json' },
-      })
-      let payload = null
-      try {
-        payload = await response.json()
-      } catch {
-        payload = null
-      }
-      if (!response.ok || payload === null || typeof payload !== 'object' || payload.ok !== true) {
-        throw new Error(configErrorMessage(payload, 'Could not load workspaces.'))
-      }
-      const list = payload.value !== null && typeof payload.value === 'object' && Array.isArray(payload.value.workspaces)
-        ? payload.value.workspaces
-        : []
-      const result = []
-      const seen = new Set()
-      for (const item of list) {
-        if (item === null || typeof item !== 'object' || typeof item.path !== 'string' || item.path.trim() === '') continue
-        const path = cleanWorkspacePath(item.path)
-        const key = workspaceKey(path)
-        if (key === '' || seen.has(key)) continue
-        seen.add(key)
-        result.push({ path, name: typeof item.name === 'string' && item.name !== '' ? item.name : path })
-      }
-      return result
-    }
-
     function loadConfig() {
       if (pendingLoad !== null) return pendingLoad
       if (configState.value === null) {
@@ -417,20 +309,11 @@ window.__ModuleLoader__.load({
         headers: {
           accept: 'application/json',
           'content-type': 'application/json',
-          'x-dsh-plugin-expert-mode': '1',
+          'x-dsh-plugin-align-first': '1',
         },
         body: JSON.stringify({
           defaultOnNewSession: next.defaultOnNewSession === true,
-          defaultOnWorkspaces: Array.isArray(next.defaultOnWorkspaces) ? next.defaultOnWorkspaces : [],
-          showInputButton: next.showInputButton !== false,
-          restatementGate: next.restatementGate,
-          readonlyMaxCalls: next.readonlyMaxCalls,
-          readonlyMaxSeconds: next.readonlyMaxSeconds,
-          queryMaxCalls: next.queryMaxCalls,
-          queryMaxSeconds: next.queryMaxSeconds,
-          deepResearch: next.deepResearch === true,
-          deepResearchMaxCalls: next.deepResearchMaxCalls,
-          deepResearchMaxSeconds: next.deepResearchMaxSeconds,
+          progressReportEnabled: next.progressReportEnabled === true,
         }),
       })
       let payload = null
@@ -492,12 +375,31 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function ConfigSwitch(props) {
+      return h('button', {
+        type: 'button',
+        role: 'switch',
+        'aria-checked': props.checked ? 'true' : 'false',
+        'aria-label': props.label,
+        className: 'drg-switch' + (props.checked ? ' drg-switch-on' : ''),
+        disabled: props.disabled,
+        onClick: props.onToggle,
+      }, h('span', { className: 'drg-switch-knob', 'aria-hidden': 'true' }))
+    }
+
     function ExpertSwitch(props) {
       const state = props.useProjection('expert')
-      const configSnap = useConfig()
       const [running, setRunning] = React.useState(false)
       const [error, setError] = React.useState(null)
+      const [open, setOpen] = React.useState(false)
+      const [draft, setDraft] = React.useState(DEFAULT_TIME_LIMIT_SECONDS)
+      const [inputText, setInputText] = React.useState(String(DEFAULT_TIME_LIMIT_SECONDS))
+      const [inputError, setInputError] = React.useState(null)
+      const wrapRef = React.useRef(null)
       const alive = React.useRef(true)
+      const active = Boolean(state?.active)
+      const serverLimit = validLimit(state?.timeLimitSeconds) ? state.timeLimitSeconds : DEFAULT_TIME_LIMIT_SECONDS
+      const pending = Boolean(state?.pending) || running
 
       React.useEffect(() => {
         alive.current = true
@@ -506,16 +408,33 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
-      if (configSnap.value !== null && configSnap.value.showInputButton === false) return null
+      React.useEffect(() => {
+        setDraft(serverLimit)
+        setInputText(String(serverLimit))
+        setInputError(null)
+      }, [serverLimit])
 
-      const active = Boolean(state?.active)
-      const pending = Boolean(state?.pending) || running
+      React.useEffect(() => {
+        if (!open) return undefined
+        const closeOnOutside = (event) => {
+          const node = wrapRef.current
+          if (node && !node.contains(event.target)) setOpen(false)
+        }
+        const closeOnEscape = (event) => {
+          if (event.key === 'Escape') setOpen(false)
+        }
+        document.addEventListener('mousedown', closeOnOutside, true)
+        document.addEventListener('keydown', closeOnEscape, true)
+        return () => {
+          document.removeEventListener('mousedown', closeOnOutside, true)
+          document.removeEventListener('keydown', closeOnEscape, true)
+        }
+      }, [open])
 
-      const toggle = () => {
+      const runCommand = (command) => {
         if (pending) return
         if (error !== null) setError(null)
         setRunning(true)
-        const command = active ? '/expert off' : '/expert'
         try {
           Promise.resolve(props.execute(command)).then(
             (reply) => {
@@ -550,55 +469,191 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const commitLimit = (seconds) => {
+        if (!validLimit(seconds)) {
+          setInputError(readText(props.t, 'chip.menu.invalid'))
+          return
+        }
+        setInputError(null)
+        setDraft(seconds)
+        setInputText(String(seconds))
+        if (seconds === serverLimit) return
+        runCommand('/expert limit ' + seconds)
+      }
+
+      const onInputChange = (event) => {
+        const text = event.target.value
+        setInputText(text)
+        const parsed = Number(text)
+        if (text.trim() !== '' && Number.isInteger(parsed) && validLimit(parsed)) {
+          setInputError(null)
+          setDraft(parsed)
+        } else {
+          setInputError(readText(props.t, 'chip.menu.invalid'))
+        }
+      }
+
+      const commitInput = () => {
+        const parsed = Number(String(inputText).trim())
+        if (String(inputText).trim() === '' || !Number.isInteger(parsed) || !validLimit(parsed)) {
+          setInputError(readText(props.t, 'chip.menu.invalid'))
+          return
+        }
+        commitLimit(parsed)
+      }
+
       const title = error !== null
-        ? `${readText(props.t, 'chip.error')}: ${error}`
+        ? readText(props.t, 'chip.error') + ': ' + error
         : pending
-          ? readText(props.t, active ? 'chip.offPending' : 'chip.onPending')
-          : readText(props.t, active ? 'chip.on' : 'chip.off')
+          ? readText(props.t, 'chip.pending')
+          : active
+            ? fillText(props.t, 'chip.on', { duration: formatDuration(props.t, serverLimit) })
+            : readText(props.t, 'chip.off')
 
-      return h('button', {
-        type: 'button',
-        className: 'drg-chip' + (active ? ' drg-chip-on' : '') + (error !== null ? ' drg-chip-error' : ''),
-        'data-dsh-expert-chip': '',
-        'aria-label': title,
-        title,
-        'aria-pressed': active ? 'true' : 'false',
-        disabled: pending,
-        onClick: toggle,
-      },
-        h(ConfigIcon),
-        h('span', { className: 'drg-chip-label' }, readText(props.t, active ? 'chip.label.on' : 'chip.label')),
-        h('span', { className: 'drg-chip-dot', 'aria-hidden': 'true' }),
+      return h('div', { className: 'drg-chip-wrap', ref: wrapRef },
+        h('button', {
+          type: 'button',
+          className: 'drg-chip' + (active ? ' drg-chip-on' : '') + (error !== null ? ' drg-chip-error' : ''),
+          'data-dsh-align-chip': '',
+          'aria-label': title,
+          'aria-expanded': open ? 'true' : 'false',
+          'aria-haspopup': 'dialog',
+          title,
+          'aria-pressed': active ? 'true' : 'false',
+          onClick: () => setOpen((value) => !value),
+        },
+          h(ConfigIcon),
+          h('span', { className: 'drg-chip-label' }, readText(props.t, 'chip.label')),
+          h('span', { className: 'drg-chip-dot', 'aria-hidden': 'true' }),
+        ),
+        open
+          ? h('div', { className: 'drg-chip-menu', role: 'dialog', 'aria-label': readText(props.t, 'chip.menu.title') },
+              h('div', { className: 'drg-menu-head' },
+                h('div', { className: 'drg-menu-title-row' },
+                  h('span', { className: 'drg-menu-title' }, readText(props.t, 'chip.menu.title')),
+                  h('span', { className: 'drg-menu-state' }, readText(props.t, active ? 'chip.menu.enabled' : 'chip.menu.disabled')),
+                ),
+                h(ConfigSwitch, {
+                  label: readText(props.t, 'chip.menu.toggle'),
+                  checked: active,
+                  disabled: pending,
+                  onToggle: () => runCommand(active ? '/expert off' : '/expert on'),
+                }),
+              ),
+              h('p', { className: 'drg-menu-desc' }, readText(props.t, 'chip.menu.desc')),
+              active
+                ? h('div', { className: 'drg-menu-time' },
+                    h('div', { className: 'drg-menu-time-head' },
+                      h('span', { className: 'drg-menu-time-title' }, readText(props.t, 'chip.menu.timeTitle')),
+                      h('span', { className: 'drg-menu-time-value' }, fillText(props.t, 'chip.menu.current', {
+                        duration: formatDuration(props.t, draft),
+                        seconds: draft,
+                      })),
+                    ),
+                    h('p', { className: 'drg-menu-time-desc' }, readText(props.t, 'chip.menu.timeDesc')),
+                    h('input', {
+                      type: 'range',
+                      className: 'drg-slider-input drg-menu-slider',
+                      min: MIN_TIME_LIMIT_SECONDS,
+                      max: MAX_TIME_LIMIT_SECONDS,
+                      step: 1,
+                      value: draft,
+                      disabled: pending,
+                      'aria-label': readText(props.t, 'chip.menu.timeTitle'),
+                      'aria-valuetext': formatDuration(props.t, draft) + '（' + draft + ' ' + readText(props.t, 'chip.menu.unit') + '）',
+                      style: { '--drg-fill': ((draft - MIN_TIME_LIMIT_SECONDS) / (MAX_TIME_LIMIT_SECONDS - MIN_TIME_LIMIT_SECONDS) * 100) + '%' },
+                      onChange: (event) => {
+                        const value = Number(event.target.value)
+                        setDraft(value)
+                        setInputText(String(value))
+                        setInputError(null)
+                      },
+                      onPointerUp: (event) => commitLimit(Number(event.currentTarget.value)),
+                      onTouchEnd: (event) => commitLimit(Number(event.currentTarget.value)),
+                      onKeyUp: (event) => {
+                        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Home' || event.key === 'End' || event.key === 'PageUp' || event.key === 'PageDown') {
+                          commitLimit(Number(event.currentTarget.value))
+                        }
+                      },
+                      onBlur: (event) => commitLimit(Number(event.currentTarget.value)),
+                    }),
+                    h('div', { className: 'drg-slider-scale', 'aria-hidden': 'true' },
+                      h('span', null, readText(props.t, 'chip.menu.min')),
+                      h('span', null, readText(props.t, 'chip.menu.max')),
+                    ),
+                    h('div', { className: 'drg-menu-manual' },
+                      h('label', { className: 'drg-menu-manual-label', htmlFor: 'drg-time-limit-input' }, readText(props.t, 'chip.menu.manual')),
+                      h('div', { className: 'drg-menu-input-row' },
+                        h('input', {
+                          id: 'drg-time-limit-input',
+                          type: 'number',
+                          className: 'drg-num-input' + (inputError !== null ? ' drg-num-input-error' : ''),
+                          inputMode: 'numeric',
+                          min: MIN_TIME_LIMIT_SECONDS,
+                          max: MAX_TIME_LIMIT_SECONDS,
+                          step: 1,
+                          value: inputText,
+                          disabled: pending,
+                          'aria-invalid': inputError !== null ? 'true' : 'false',
+                          onChange: onInputChange,
+                          onBlur: commitInput,
+                          onKeyDown: (event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault()
+                              commitInput()
+                            }
+                          },
+                        }),
+                        h('span', { className: 'drg-num-unit' }, readText(props.t, 'chip.menu.unit')),
+                        h('span', { className: 'drg-menu-time-preview' }, formatDuration(props.t, clampLimit(Number(inputText)))),
+                      ),
+                    ),
+                    inputError !== null
+                      ? h('p', { className: 'drg-setting-invalid', role: 'alert' }, inputError)
+                      : null,
+                    pending
+                      ? h('p', { className: 'drg-menu-saving', role: 'status', 'aria-live': 'polite' }, readText(props.t, 'chip.menu.saving'))
+                      : null,
+                  )
+                : h('p', { className: 'drg-menu-off-hint' }, readText(props.t, 'chip.menu.timeOffHint')),
+              h('div', { className: 'drg-menu-visual' },
+                h('div', { className: 'drg-menu-visual-copy' },
+                  h('span', { className: 'drg-menu-time-title' }, readText(props.t, 'chip.menu.visualTitle')),
+                  h('p', { className: 'drg-menu-time-desc' }, readText(props.t, 'chip.menu.visualDesc')),
+                ),
+                h(ConfigSwitch, {
+                  label: readText(props.t, 'chip.menu.visualTitle'),
+                  checked: Boolean(state && state.visualAid),
+                  disabled: pending,
+                  onToggle: () => runCommand(state && state.visualAid ? '/expert visual off' : '/expert visual on'),
+                }),
+              ),
+              error !== null
+                ? h('p', { className: 'drg-setting-invalid drg-menu-error', role: 'alert' }, error)
+                : null,
+            )
+          : null,
       )
-    }
-
-    function ConfigSwitch(props) {
-      return h('button', {
-        type: 'button',
-        role: 'switch',
-        'aria-checked': props.checked ? 'true' : 'false',
-        'aria-label': props.label,
-        className: 'drg-switch' + (props.checked ? ' drg-switch-on' : ''),
-        disabled: props.disabled,
-        onClick: props.onToggle,
-      }, h('span', { className: 'drg-switch-knob', 'aria-hidden': 'true' }))
     }
 
     function ProgressDock(props) {
       const state = props.useProjection('expert')
-      const budget = state && state.budget && typeof state.budget === 'object' ? state.budget : null
+      const timer = state && state.timer && typeof state.timer === 'object' ? state.timer : null
       const [now, setNow] = React.useState(() => Date.now())
       const [open, setOpen] = React.useState(false)
       const [placement, setPlacement] = React.useState(null)
       const triggerRef = React.useRef(null)
       const popoverRef = React.useRef(null)
       const tooltipId = React.useId()
+      const t = props.t
+
       React.useEffect(() => {
-        if (budget === null || !state.busy) return undefined
+        if (timer === null || !state.busy) return undefined
         setNow(Date.now())
-        const timer = setInterval(() => setNow(Date.now()), 1000)
-        return () => clearInterval(timer)
-      }, [budget === null ? null : budget.kind, budget === null ? 0 : budget.used, budget === null ? 0 : budget.maxCalls, budget === null ? 0 : budget.maxSeconds, state ? state.busy : false])
+        const interval = setInterval(() => setNow(Date.now()), 1000)
+        return () => clearInterval(interval)
+      }, [timer === null ? null : timer.startedAt, timer === null ? 0 : timer.limitSeconds, state ? state.busy : false])
+
       React.useLayoutEffect(() => {
         if (!open) {
           setPlacement(null)
@@ -608,15 +663,15 @@ window.__ModuleLoader__.load({
           const trigger = triggerRef.current
           const popover = popoverRef.current
           if (trigger === null || popover === null) return
-          const t = trigger.getBoundingClientRect()
-          const p = popover.getBoundingClientRect()
+          const tr = trigger.getBoundingClientRect()
+          const po = popover.getBoundingClientRect()
           const margin = 8
-          let left = t.left
-          if (left + p.width > window.innerWidth - margin) left = window.innerWidth - margin - p.width
+          let left = tr.left
+          if (left + po.width > window.innerWidth - margin) left = window.innerWidth - margin - po.width
           if (left < margin) left = margin
-          let top = t.top - p.height - 8
-          if (top < margin) top = t.bottom + 8
-          setPlacement({ left: Math.floor(left - t.left), top: Math.floor(top - t.top) })
+          let top = tr.top - po.height - 8
+          if (top < margin) top = tr.bottom + 8
+          setPlacement({ left: Math.floor(left - tr.left), top: Math.floor(top - tr.top) })
         }
         update()
         const observer = typeof ResizeObserver === 'function' && popoverRef.current !== null
@@ -629,54 +684,65 @@ window.__ModuleLoader__.load({
           window.removeEventListener('resize', update)
         }
       }, [open])
+
       if (!state) return null
-      const t = props.t
-      const remaining = budget === null
+      const limitSeconds = timer !== null && validLimit(timer.limitSeconds)
+        ? timer.limitSeconds
+        : (validLimit(state.timeLimitSeconds) ? state.timeLimitSeconds : DEFAULT_TIME_LIMIT_SECONDS)
+      const remaining = timer === null
         ? 0
-        : budget.startedAt === null
-          ? budget.maxSeconds
-          : Math.max(0, Math.ceil((budget.startedAt + budget.maxSeconds * 1000 - now) / 1000))
-      const budgetText = budget === null
-        ? null
-        : readText(t, 'progress.budget.' + budget.kind)
-          .replace('{used}', String(budget.used))
-          .replace('{max}', String(budget.maxCalls))
-          .replace('{seconds}', String(remaining))
-      const budgetShort = budget === null
-        ? null
-        : readText(t, 'progress.short.budget.' + budget.kind)
-          .replace('{used}', String(budget.used))
-          .replace('{max}', String(budget.maxCalls))
+        : Math.max(0, Math.ceil((timer.startedAt + timer.limitSeconds * 1000 - now) / 1000))
+      const elapsed = timer === null
+        ? 0
+        : Math.max(0, Math.floor((now - timer.startedAt) / 1000))
+      const expired = timer !== null && (timer.expired || remaining <= 0)
+      const reporting = state.progressReportEnabled === true
       let fullText = null
       let shortText = null
+      let progressLine = null
+
       if (state.interrupted && state.busy) {
         fullText = readText(t, 'progress.interrupted')
         shortText = readText(t, 'progress.short.interrupted')
-      } else if (budget !== null && state.busy) {
-        fullText = budgetText
-        shortText = budgetShort
-      } else if (state.restating && state.busy) {
-        fullText = readText(t, 'progress.restatingBusy')
-        shortText = readText(t, 'progress.short.restatingBusy')
-      } else if (state.restating) {
-        fullText = readText(t, 'progress.waitingConfirm')
-        shortText = readText(t, 'progress.short.waitingConfirm')
-      } else if (state.queryOnly && !state.busy) {
-        fullText = readText(t, 'progress.query')
-        shortText = readText(t, 'progress.short.query')
-      } else if (state.busy) {
-        const parts = [typeof state.progress === 'string' && state.progress !== '' ? state.progress : readText(t, 'progress.busy')]
-        const stepText = typeof state.step === 'number' && state.step > 0
-          ? readText(t, 'progress.stepLabel').replace('{n}', String(state.step))
-          : null
+      } else if (timer !== null && state.busy) {
+        if (expired) {
+          fullText = fillText(t, 'progress.expired', { duration: formatDuration(t, timer.limitSeconds) })
+          shortText = readText(t, 'progress.short.expired')
+        } else {
+          fullText = fillText(t, 'progress.detail.timer', {
+            time: formatDuration(t, remaining),
+            duration: formatDuration(t, timer.limitSeconds),
+            elapsed: formatDuration(t, elapsed),
+          })
+          const phase = readText(t, state.queryOnly ? 'progress.phase.query' : 'progress.phase.align')
+          shortText = fillText(t, 'progress.timer', { phase, time: formatClock(remaining) })
+        }
+        const parts = []
         if (typeof state.step === 'number' && state.step > 0) {
-          parts.push(stepText)
+          parts.push(fillText(t, 'progress.stepLabel', { n: state.step }))
         }
         if (Array.isArray(state.tools) && state.tools.length > 0) {
           parts.push(state.tools.join('、'))
         }
+        if (parts.length > 0) fullText = fullText + ' ' + parts.join(' · ')
+      } else if (reporting && state.restating && state.busy) {
+        fullText = readText(t, 'progress.restatingBusy')
+        shortText = readText(t, 'progress.short.restatingBusy')
+      } else if (reporting && state.restating) {
+        fullText = fillText(t, 'progress.waitingConfirm', { duration: formatDuration(t, limitSeconds) })
+        shortText = readText(t, 'progress.short.waitingConfirm')
+      } else if (reporting && state.queryOnly && timer !== null && !state.busy) {
+        fullText = fillText(t, 'progress.query', { time: formatDuration(t, remaining) })
+        shortText = fillText(t, 'progress.short.query', { time: formatClock(remaining) })
+      } else if (reporting && state.busy) {
+        progressLine = typeof state.progress === 'string' && state.progress !== '' ? state.progress : readText(t, 'progress.busy')
+        const parts = [progressLine]
+        if (typeof state.step === 'number' && state.step > 0) {
+          parts.push(fillText(t, 'progress.stepLabel', { n: state.step }))
+        }
+        if (Array.isArray(state.tools) && state.tools.length > 0) parts.push(state.tools.join('、'))
         fullText = parts.join(' · ')
-        shortText = readText(t, 'progress.short.busy') + (stepText === null ? '' : ' · ' + stepText)
+        shortText = readText(t, 'progress.short.busy') + (typeof state.step === 'number' && state.step > 0 ? ' · ' + fillText(t, 'progress.stepLabel', { n: state.step }) : '')
       }
       if (fullText === null || fullText === '') return null
       if (shortText === null || shortText === '') shortText = fullText
@@ -685,7 +751,7 @@ window.__ModuleLoader__.load({
         : { left: placement.left + 'px', top: placement.top + 'px', bottom: 'auto' }
       return h('div', {
         className: 'drg-progress-wrap' + (open ? ' drg-progress-wrap-open' : ''),
-        'data-dsh-expert-progress': '',
+        'data-dsh-align-progress': '',
         onMouseEnter: () => setOpen(true),
         onMouseLeave: () => setOpen(false),
         onFocus: () => setOpen(true),
@@ -693,7 +759,7 @@ window.__ModuleLoader__.load({
       },
         h('button', {
           type: 'button',
-          className: 'drg-progress-trigger' + (state.busy ? ' drg-progress-busy' : '') + (state.interrupted ? ' drg-progress-interrupt' : ''),
+          className: 'drg-progress-trigger' + (state.busy ? ' drg-progress-busy' : '') + (state.interrupted ? ' drg-progress-interrupt' : '') + (expired ? ' drg-progress-expired' : ''),
           ref: triggerRef,
           'aria-describedby': tooltipId,
           'aria-expanded': open ? 'true' : 'false',
@@ -729,380 +795,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function ConfigSegmented(props) {
-      return h('div', { className: 'drg-seg', role: 'radiogroup', 'aria-label': props.label },
-        props.options.map((option) =>
-          h('button', {
-            key: option.value,
-            type: 'button',
-            role: 'radio',
-            'aria-checked': props.value === option.value ? 'true' : 'false',
-            className: 'drg-seg-btn' + (props.value === option.value ? ' drg-seg-btn-on' : ''),
-            disabled: props.disabled,
-            title: option.desc,
-            onClick: () => props.onChange(option.value),
-          }, option.label),
-        ),
-      )
-    }
-
-    function ConfigNumberSetting(props) {
-      const [draft, setDraft] = React.useState(String(props.value))
-      const [invalid, setInvalid] = React.useState(false)
-      React.useEffect(() => {
-        setDraft(String(props.value))
-        setInvalid(false)
-      }, [props.value])
-      const commit = () => {
-        const number = Number(draft)
-        if (!Number.isInteger(number) || number < props.min || number > props.max) {
-          setInvalid(true)
-          return
-        }
-        setInvalid(false)
-        if (number !== props.value) props.onCommit(number)
-      }
-      return h('div', { className: 'drg-setting' },
-        h('div', { className: 'drg-setting-copy' },
-          h('div', { className: 'drg-setting-title' }, props.label),
-          h('p', { className: 'drg-setting-desc' }, props.disabled ? (props.disabledHint || readText(props.t, 'config.readonly.disabledHint')) : props.description),
-          invalid ? h('p', { className: 'drg-setting-invalid', role: 'alert' }, props.invalidText) : null,
-        ),
-        h('div', { className: 'drg-num' },
-          h('input', {
-            type: 'number',
-            inputMode: 'numeric',
-            min: props.min,
-            max: props.max,
-            step: 1,
-            value: draft,
-            disabled: props.disabled,
-            'aria-label': props.ariaLabel || props.label,
-            'aria-invalid': invalid ? 'true' : 'false',
-            className: 'drg-num-input',
-            onChange: (event) => {
-              setDraft(event.target.value)
-              setInvalid(false)
-            },
-            onBlur: commit,
-            onKeyDown: (event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                commit()
-              }
-            },
-          }),
-          h('span', { className: 'drg-num-unit' }, props.unit),
-        ),
-      )
-    }
-
-    function ConfigGroup(props) {
-      return h('section', { className: 'drg-card drg-settings-card' },
-        h('h3', { className: 'drg-card-title' }, props.title),
-        props.why ? h('p', { className: 'drg-why-card' }, props.why) : null,
-        h('div', { className: 'drg-settings' }, props.children),
-      )
-    }
-
-    function workspaceDisplayName(path) {
-      const cleaned = cleanWorkspacePath(path)
-      if (cleaned === '') return path
-      const trimmed = cleaned.replace(/[\\/]+$/, '')
-      const parts = trimmed.split(/[\\/]/).filter((part) => part !== '')
-      if (parts.length <= 1) return trimmed || cleaned
-      return parts[parts.length - 1]
-    }
-
-    function WorkspaceSetting(props) {
-      const t = props.t
-      const list = Array.isArray(props.list) ? props.list : []
-      const disabled = props.disabled === true || props.saving === true
-      const [known, setKnown] = React.useState([])
-      const [knownLoading, setKnownLoading] = React.useState(true)
-      const [knownError, setKnownError] = React.useState(false)
-      const [open, setOpen] = React.useState(false)
-      const [draft, setDraft] = React.useState([])
-      const [manual, setManual] = React.useState([])
-      const [manualInput, setManualInput] = React.useState('')
-      const [hint, setHint] = React.useState(null)
-      const alive = React.useRef(true)
-      const addButtonRef = React.useRef(null)
-      const closeButtonRef = React.useRef(null)
-
-      function loadKnown() {
-        setKnownLoading(true)
-        setKnownError(false)
-        requestWorkspaces().then(
-          (items) => {
-            if (!alive.current) return
-            setKnown(items)
-            setKnownLoading(false)
-          },
-          () => {
-            if (!alive.current) return
-            setKnownError(true)
-            setKnownLoading(false)
-          },
-        )
-      }
-
-      React.useEffect(() => {
-        alive.current = true
-        loadKnown()
-        return () => {
-          alive.current = false
-        }
-      }, [])
-
-      const options = []
-      const seen = new Set()
-      const knownByKey = new Map()
-      const addOption = (path, name) => {
-        const cleaned = cleanWorkspacePath(path)
-        const key = workspaceKey(cleaned)
-        if (key === '' || seen.has(key)) return
-        seen.add(key)
-        options.push({ path: cleaned, name: name || workspaceDisplayName(cleaned) })
-      }
-      known.forEach((item) => {
-        addOption(item.path, item.name)
-        knownByKey.set(workspaceKey(item.path), item.name)
-      })
-      manual.forEach((item) => addOption(item.path, item.name))
-
-      function restoreFocus() {
-        const button = addButtonRef.current
-        if (button && typeof button.focus === 'function') button.focus()
-      }
-
-      function closeModal() {
-        setOpen(false)
-        setManual([])
-        setManualInput('')
-        setHint(null)
-        restoreFocus()
-      }
-
-      function openModal() {
-        if (disabled) return
-        setDraft(list.map(workspaceKey).filter((key) => key !== ''))
-        setManual([])
-        setManualInput('')
-        setHint(null)
-        setOpen(true)
-        loadKnown()
-      }
-
-      React.useEffect(() => {
-        if (!open) return undefined
-        const onKeyDown = (event) => {
-          if (event.key === 'Escape') {
-            event.stopPropagation()
-            event.stopImmediatePropagation()
-            event.preventDefault()
-            closeModal()
-          }
-        }
-        window.addEventListener('keydown', onKeyDown, true)
-        const closeButton = closeButtonRef.current
-        if (closeButton && typeof closeButton.focus === 'function') closeButton.focus()
-        return () => {
-          window.removeEventListener('keydown', onKeyDown, true)
-        }
-      }, [open])
-
-      function toggleOption(key) {
-        if (disabled) return
-        setDraft((prev) => (prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]))
-        if (hint !== null) setHint(null)
-      }
-
-      function addManual() {
-        if (disabled) return
-        const path = cleanWorkspacePath(manualInput)
-        if (path === '') {
-          setHint('config.workspaces.invalid')
-          return
-        }
-        const key = workspaceKey(path)
-        const existing = options.find((item) => workspaceKey(item.path) === key)
-        if (existing) {
-          if (!draft.includes(key)) {
-            setDraft((prev) => [...prev, key])
-          } else {
-            setHint('config.workspaces.duplicate')
-            return
-          }
-          setManualInput('')
-          setHint(null)
-          return
-        }
-        setManual((prev) => [...prev, { path, name: workspaceDisplayName(path) }])
-        setDraft((prev) => (prev.includes(key) ? prev : [...prev, key]))
-        setManualInput('')
-        setHint(null)
-      }
-
-      function saveModal() {
-        if (disabled || knownLoading || knownError) return
-        const chosen = options
-          .filter((item) => draft.includes(workspaceKey(item.path)))
-          .map((item) => item.path)
-        setOpen(false)
-        setManual([])
-        setManualInput('')
-        setHint(null)
-        restoreFocus()
-        props.onSave(chosen)
-      }
-
-      return h('div', { className: 'drg-setting drg-setting-stack drg-workspaces' + (props.disabled ? ' is-muted' : '') },
-        h('div', { className: 'drg-setting-copy' },
-          h('div', { className: 'drg-setting-title' }, readText(t, 'config.workspaces.title')),
-          h('p', { className: 'drg-setting-desc' }, readText(t, 'config.workspaces.desc')),
-        ),
-        props.disabled
-          ? h('p', { className: 'drg-workspaces-note' }, readText(t, 'config.workspaces.disabled'))
-          : null,
-        h('div', { className: 'drg-workspaces-toolbar' },
-          h('button', {
-            type: 'button',
-            ref: addButtonRef,
-            className: 'drg-workspaces-addbtn',
-            disabled,
-            'aria-haspopup': 'dialog',
-            'aria-expanded': open ? 'true' : 'false',
-            onClick: openModal,
-          }, readText(t, 'config.workspaces.add')),
-        ),
-        list.length === 0
-          ? h('p', { className: 'drg-workspaces-empty' }, readText(t, 'config.workspaces.empty'))
-          : h('div', { className: 'drg-workspaces-list' },
-            list.map((item) => {
-              const key = workspaceKey(item)
-              const name = knownByKey.get(key) || workspaceDisplayName(item)
-              return h('div', { className: 'drg-workspaces-item', key },
-                h('span', { className: 'drg-workspace-name', title: name }, name),
-                h('span', { className: 'drg-workspace-path-card', title: item }, item),
-                h('button', {
-                  type: 'button',
-                  className: 'drg-workspaces-remove',
-                  disabled,
-                  'aria-label': readText(t, 'config.workspaces.remove') + ' ' + item,
-                  onClick: () => props.onRemove(item),
-                }, readText(t, 'config.workspaces.remove')),
-              )
-            }),
-          ),
-        open
-          ? h('div', {
-              className: 'drg-modal-backdrop',
-              onClick: (event) => {
-                if (event.target === event.currentTarget) closeModal()
-              },
-            },
-            h('div', {
-              className: 'drg-modal drg-workspace-modal',
-              role: 'dialog',
-              'aria-modal': 'true',
-              'aria-labelledby': 'drg-workspace-dialog-title',
-            },
-              h('header', { className: 'drg-modal-head' },
-                h('h2', { id: 'drg-workspace-dialog-title', className: 'drg-modal-title' }, readText(t, 'config.workspaces.modalTitle')),
-                h('button', {
-                  type: 'button',
-                  ref: closeButtonRef,
-                  className: 'drg-modal-close',
-                  onClick: closeModal,
-                }, readText(t, 'config.workspaces.close')),
-              ),
-              h('div', { className: 'drg-modal-body drg-workspace-modal-body' },
-                h('p', { className: 'drg-workspaces-note' }, readText(t, 'config.workspaces.modalDesc')),
-                knownLoading
-                  ? h('p', { className: 'drg-workspaces-note' }, readText(t, 'config.workspaces.loading'))
-                  : null,
-                knownError
-                  ? h('div', { className: 'drg-workspaces-error-row' },
-                    h('span', { className: 'drg-workspaces-error' }, readText(t, 'config.workspaces.loadFailed')),
-                    h('button', {
-                      type: 'button',
-                      className: 'drg-workspaces-btn',
-                      onClick: loadKnown,
-                    }, readText(t, 'config.workspaces.retry')),
-                  )
-                  : null,
-                options.length === 0
-                  ? (knownLoading ? null : h('p', { className: 'drg-workspaces-note' }, readText(t, 'config.workspaces.noOptions')))
-                  : h('div', { className: 'drg-workspace-options' },
-                    options.map((option) => {
-                      const key = workspaceKey(option.path)
-                      const checked = draft.includes(key)
-                      return h('label', {
-                        key,
-                        className: 'drg-workspace-option' + (checked ? ' is-checked' : ''),
-                      },
-                        h('input', {
-                          type: 'checkbox',
-                          className: 'drg-workspace-check',
-                          checked,
-                          onChange: () => toggleOption(key),
-                        }),
-                        h('span', { className: 'drg-workspace-name', title: option.name }, option.name),
-                        h('span', { className: 'drg-workspace-path-card', title: option.path }, option.path),
-                      )
-                    }),
-                  ),
-                h('div', { className: 'drg-workspaces-manual' },
-                  h('div', { className: 'drg-workspaces-manual-title' }, readText(t, 'config.workspaces.manualTitle')),
-                  h('div', { className: 'drg-workspaces-add' },
-                    h('input', {
-                      className: 'drg-workspaces-input',
-                      type: 'text',
-                      value: manualInput,
-                      placeholder: readText(t, 'config.workspaces.placeholder'),
-                      'aria-label': readText(t, 'config.workspaces.manualTitle'),
-                      disabled,
-                      onChange: (event) => {
-                        setManualInput(event.target.value)
-                        if (hint !== null) setHint(null)
-                      },
-                      onKeyDown: (event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault()
-                          addManual()
-                        }
-                      },
-                    }),
-                    h('button', {
-                      type: 'button',
-                      className: 'drg-workspaces-btn',
-                      disabled: disabled || manualInput.trim() === '',
-                      onClick: addManual,
-                    }, readText(t, 'config.workspaces.manualAdd')),
-                  ),
-                ),
-                hint !== null ? h('p', { className: 'drg-workspaces-error', role: 'status' }, readText(t, hint)) : null,
-              ),
-              h('footer', { className: 'drg-workspace-modal-foot' },
-                h('button', {
-                  type: 'button',
-                  className: 'drg-workspaces-btn',
-                  onClick: closeModal,
-                }, readText(t, 'config.workspaces.cancel')),
-                h('button', {
-                  type: 'button',
-                  className: 'drg-workspaces-btn drg-workspaces-save',
-                  disabled: disabled || knownLoading || knownError,
-                  onClick: saveModal,
-                }, readText(t, 'config.workspaces.save')),
-              ),
-            ),
-          )
-          : null,
-      )
-    }
-
     function ExpertConfigPage(props) {
       const t = props.t
       const snapshot = useConfig()
@@ -1124,17 +816,14 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => {
         if (!helpOpen) return undefined
-        const restoreFocus = () => {
-          const button = helpButtonRef.current
-          if (button && typeof button.focus === 'function') button.focus()
-        }
         const onKeyDown = (event) => {
           if (event.key === 'Escape') {
             event.stopPropagation()
             event.stopImmediatePropagation()
             event.preventDefault()
             setHelpOpen(false)
-            restoreFocus()
+            const button = helpButtonRef.current
+            if (button && typeof button.focus === 'function') button.focus()
           }
         }
         window.addEventListener('keydown', onKeyDown, true)
@@ -1152,52 +841,32 @@ window.__ModuleLoader__.load({
       }
 
       const update = (patch) => {
-        if (saving || value === null) return
+        if (saving || value === null) return Promise.resolve(false)
         const next = { ...value, ...patch }
         setSaving(true)
         setSaveError(null)
-        Promise.resolve(saveConfig(next)).then(
+        return Promise.resolve(saveConfig(next)).then(
           () => {
-            if (!alive.current) return
+            if (!alive.current) return false
             setSaving(false)
+            return true
           },
           (reason) => {
-            if (!alive.current) return
+            if (!alive.current) return false
             setSaving(false)
             setSaveError(errorText(reason))
+            return false
           },
         )
       }
 
-      const saveWorkspaces = (paths) => {
-        if (saving || value === null || value.defaultOnNewSession) return
-        const next = []
-        const seen = new Set()
-        for (const raw of Array.isArray(paths) ? paths : []) {
-          const path = cleanWorkspacePath(raw)
-          const key = workspaceKey(path)
-          if (key === '' || seen.has(key)) continue
-          seen.add(key)
-          next.push(path)
-        }
-        update({ defaultOnWorkspaces: next })
-      }
-
-      const removeWorkspace = (target) => {
-        if (saving || value === null || value.defaultOnNewSession) return
-        const list = Array.isArray(value.defaultOnWorkspaces) ? value.defaultOnWorkspaces : []
-        update({ defaultOnWorkspaces: list.filter((item) => workspaceKey(item) !== workspaceKey(target)) })
-      }
-
       const purposeItems = [
-        ['config.purpose.noPatch.title', 'config.purpose.noPatch.desc'],
         ['config.purpose.restate.title', 'config.purpose.restate.desc'],
+        ['config.purpose.tools.title', 'config.purpose.tools.desc'],
+        ['config.purpose.time.title', 'config.purpose.time.desc'],
+        ['config.purpose.visual.title', 'config.purpose.visual.desc'],
         ['config.purpose.progress.title', 'config.purpose.progress.desc'],
         ['config.purpose.interrupt.title', 'config.purpose.interrupt.desc'],
-        ['config.purpose.hidden.title', 'config.purpose.hidden.desc'],
-        ['config.purpose.terms.title', 'config.purpose.terms.desc'],
-        ['config.purpose.deeper.title', 'config.purpose.deeper.desc'],
-        ['config.purpose.evidence.title', 'config.purpose.evidence.desc'],
       ]
 
       const status = saving
@@ -1206,7 +875,7 @@ window.__ModuleLoader__.load({
           ? readText(t, 'config.saveFailed')
           : readText(t, 'config.autoSave')
 
-      return h('section', { className: 'drg-config', 'data-dsh-expert-config': '' },
+      return h('section', { className: 'drg-config', 'data-dsh-align-config': '' },
         h('header', { className: 'drg-config-head' },
           h('div', { className: 'drg-config-heading' },
             h('h2', { className: 'drg-config-title' }, readText(t, 'config.title')),
@@ -1241,164 +910,27 @@ window.__ModuleLoader__.load({
               : h('p', { className: 'drg-note' }, readText(t, 'config.loading')),
           )
           : h('div', { className: 'drg-settings-cards' },
-            h(ConfigGroup, {
-              title: readText(t, 'config.group.general.title'),
-              why: readText(t, 'config.group.general.why'),
-            },
-              h(ConfigSetting, {
-                label: readText(t, 'config.defaultOn.title'),
-                description: readText(t, 'config.defaultOn.desc'),
-                checked: value.defaultOnNewSession,
-                disabled: saving,
-                onToggle: () => update({ defaultOnNewSession: !value.defaultOnNewSession }),
-              }),
-              h(WorkspaceSetting, {
-                t,
-                list: value.defaultOnWorkspaces,
-                disabled: value.defaultOnNewSession,
-                saving,
-                onSave: saveWorkspaces,
-                onRemove: removeWorkspace,
-              }),
-              h(ConfigSetting, {
-                label: readText(t, 'config.showButton.title'),
-                description: readText(t, 'config.showButton.desc'),
-                checked: value.showInputButton,
-                disabled: saving,
-                onToggle: () => update({ showInputButton: !value.showInputButton }),
-              }),
-            ),
-            h(ConfigGroup, {
-              title: readText(t, 'config.gate.title'),
-              why: readText(t, 'config.gate.why'),
-            },
-              h('div', { className: 'drg-setting drg-setting-stack' },
-                h('div', { className: 'drg-setting-copy' },
-                  h('div', { className: 'drg-setting-title' }, readText(t, 'config.gate.field.title')),
-                  h('p', { className: 'drg-setting-desc' }, readText(t, 'config.gate.desc')),
-                ),
-                h(ConfigSegmented, {
-                  label: readText(t, 'config.gate.field.title'),
-                  value: value.restatementGate,
+            h('div', { className: 'drg-card drg-settings-card' },
+              h('h3', { className: 'drg-card-title' }, readText(t, 'config.settingsTitle')),
+              h('div', { className: 'drg-settings' },
+                h(ConfigSetting, {
+                  label: readText(t, 'config.defaultOn.title'),
+                  description: readText(t, 'config.defaultOn.desc'),
+                  checked: value.defaultOnNewSession,
                   disabled: saving,
-                  options: [
-                    { value: 'strict', label: readText(t, 'config.gate.strict'), desc: readText(t, 'config.gate.strict.desc') },
-                    { value: 'readonly', label: readText(t, 'config.gate.readonly'), desc: readText(t, 'config.gate.readonly.desc') },
-                    { value: 'off', label: readText(t, 'config.gate.off'), desc: readText(t, 'config.gate.off.desc') },
-                  ],
-                  onChange: (next) => update({ restatementGate: next }),
+                  onToggle: () => update({ defaultOnNewSession: !value.defaultOnNewSession }),
+                }),
+                h(ConfigSetting, {
+                  label: readText(t, 'config.progress.title'),
+                  description: readText(t, 'config.progress.desc'),
+                  checked: value.progressReportEnabled,
+                  disabled: saving,
+                  onToggle: () => update({ progressReportEnabled: !value.progressReportEnabled }),
                 }),
               ),
-            ),
-            h(ConfigGroup, {
-              title: readText(t, 'config.group.new.title'),
-              why: readText(t, 'config.group.new.why'),
-            },
-              h(ConfigNumberSetting, {
-                t,
-                label: readText(t, 'config.readonly.calls.title'),
-                ariaLabel: readText(t, 'config.group.new.title') + ' · ' + readText(t, 'config.readonly.calls.title'),
-                description: readText(t, 'config.readonly.calls.desc'),
-                invalidText: readText(t, 'config.readonly.invalid'),
-                value: value.readonlyMaxCalls,
-                min: 1,
-                max: 50,
-                unit: readText(t, 'config.unit.calls'),
-                disabled: saving || value.restatementGate !== 'readonly',
-                onCommit: (number) => update({ readonlyMaxCalls: number }),
-              }),
-              h(ConfigNumberSetting, {
-                t,
-                label: readText(t, 'config.readonly.seconds.title'),
-                ariaLabel: readText(t, 'config.group.new.title') + ' · ' + readText(t, 'config.readonly.seconds.title'),
-                description: readText(t, 'config.readonly.seconds.desc'),
-                invalidText: readText(t, 'config.readonly.invalidSeconds'),
-                value: value.readonlyMaxSeconds,
-                min: 5,
-                max: 600,
-                unit: readText(t, 'config.unit.seconds'),
-                disabled: saving || value.restatementGate !== 'readonly',
-                onCommit: (number) => update({ readonlyMaxSeconds: number }),
-              }),
-            ),
-            h(ConfigGroup, {
-              title: readText(t, 'config.group.query.title'),
-              why: readText(t, 'config.group.query.why'),
-            },
-              h(ConfigNumberSetting, {
-                t,
-                label: readText(t, 'config.query.calls.title'),
-                ariaLabel: readText(t, 'config.group.query.title') + ' · ' + readText(t, 'config.query.calls.title'),
-                description: readText(t, 'config.query.calls.desc'),
-                invalidText: readText(t, 'config.readonly.invalid'),
-                value: value.queryMaxCalls,
-                min: 1,
-                max: 50,
-                unit: readText(t, 'config.unit.calls'),
-                disabled: saving,
-                onCommit: (number) => update({ queryMaxCalls: number }),
-              }),
-              h(ConfigNumberSetting, {
-                t,
-                label: readText(t, 'config.query.seconds.title'),
-                ariaLabel: readText(t, 'config.group.query.title') + ' · ' + readText(t, 'config.query.seconds.title'),
-                description: readText(t, 'config.query.seconds.desc'),
-                invalidText: readText(t, 'config.readonly.invalidSeconds'),
-                value: value.queryMaxSeconds,
-                min: 5,
-                max: 600,
-                unit: readText(t, 'config.unit.seconds'),
-                disabled: saving,
-                onCommit: (number) => update({ queryMaxSeconds: number }),
-              }),
-            ),
-            h(ConfigGroup, {
-              title: readText(t, 'config.group.deep.title'),
-              why: readText(t, 'config.group.deep.why'),
-            },
-              h(ConfigSetting, {
-                label: readText(t, 'config.deep.title'),
-                description: readText(t, 'config.deep.desc'),
-                checked: value.deepResearch,
-                disabled: saving,
-                onToggle: () => update({ deepResearch: !value.deepResearch }),
-              }),
-              h(ConfigNumberSetting, {
-                t,
-                label: readText(t, 'config.deep.calls.title'),
-                ariaLabel: readText(t, 'config.group.deep.title') + ' · ' + readText(t, 'config.deep.calls.title'),
-                description: readText(t, 'config.deep.calls.desc'),
-                disabledHint: readText(t, 'config.deep.disabledHint'),
-                invalidText: readText(t, 'config.readonly.invalid'),
-                value: value.deepResearchMaxCalls,
-                min: 1,
-                max: 50,
-                unit: readText(t, 'config.unit.calls'),
-                disabled: saving || !value.deepResearch || value.restatementGate !== 'readonly',
-                onCommit: (number) => update({ deepResearchMaxCalls: number }),
-              }),
-              h(ConfigNumberSetting, {
-                t,
-                label: readText(t, 'config.deep.seconds.title'),
-                ariaLabel: readText(t, 'config.group.deep.title') + ' · ' + readText(t, 'config.deep.seconds.title'),
-                description: readText(t, 'config.deep.seconds.desc'),
-                disabledHint: readText(t, 'config.deep.disabledHint'),
-                invalidText: readText(t, 'config.readonly.invalidSeconds'),
-                value: value.deepResearchMaxSeconds,
-                min: 5,
-                max: 600,
-                unit: readText(t, 'config.unit.seconds'),
-                disabled: saving || !value.deepResearch || value.restatementGate !== 'readonly',
-                onCommit: (number) => update({ deepResearchMaxSeconds: number }),
-              }),
+              h('p', { className: 'drg-note' }, readText(t, 'config.defaultOn.note')),
             ),
             h('div', { className: 'drg-config-foot' },
-              h('div', {
-                className: 'drg-config-summary',
-                title: readText(t, 'config.version.label') + ' v' + value.version + ' · ' + readText(t, 'config.gate.current') + '：' + readText(t, 'config.gate.' + value.restatementGate),
-              },
-                h('span', null, readText(t, 'config.gate.current') + '：' + readText(t, 'config.gate.' + value.restatementGate)),
-              ),
               h('div', {
                 className: 'drg-config-status' + (saveError !== null ? ' drg-status-error' : ''),
                 role: 'status',
@@ -1471,6 +1003,10 @@ window.__ModuleLoader__.load({
     }
 
     const CSS = `
+.drg-chip-wrap {
+  position: relative;
+  display: inline-flex;
+}
 .drg-chip {
   display: inline-flex;
   align-items: center;
@@ -1492,7 +1028,13 @@ window.__ModuleLoader__.load({
   background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
   color: var(--dsw-alias-label-primary, #1c2733);
 }
-.drg-chip:focus-visible {
+.drg-chip:focus-visible,
+.drg-switch:focus-visible,
+.drg-help-open:focus-visible,
+.drg-modal-close:focus-visible,
+.drg-retry:focus-visible,
+.drg-progress-trigger:focus-visible,
+.drg-num-input:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
   outline-offset: 2px;
 }
@@ -1518,6 +1060,204 @@ window.__ModuleLoader__.load({
 .drg-chip-error {
   border-color: var(--dsw-alias-state-error-primary, #d03050);
 }
+.drg-chip-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 16px));
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-secondary, #ffffff) 18%, transparent);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-3, #101722);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  color: var(--dsw-alias-label-primary, #f9fafb);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  line-height: 1.6;
+  animation: drg-menu-up 0.16s ease-out;
+}
+.drg-chip-menu * {
+  box-sizing: border-box;
+}
+@keyframes drg-menu-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.drg-menu-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.drg-menu-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary, #f9fafb);
+}
+.drg-menu-state {
+  padding: 0 6px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.35));
+  border-radius: 999px;
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+  font-size: 10px;
+  line-height: 1.6;
+}
+.drg-menu-desc {
+  margin: 6px 0 0;
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.drg-menu-time {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--dsw-alias-label-secondary, #ffffff) 16%, transparent);
+}
+.drg-menu-time-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.drg-menu-time-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary, #f9fafb);
+}
+.drg-menu-time-value {
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.drg-menu-time-desc {
+  margin: 3px 0 8px;
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.drg-menu-slider {
+  display: block;
+  width: 100%;
+}
+.drg-slider-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+  font-size: 10px;
+  line-height: 1.4;
+}
+.drg-menu-manual {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.drg-menu-manual-label {
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+  font-size: 11px;
+}
+.drg-menu-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.drg-menu-time-preview {
+  min-width: 44px;
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+  font-size: 11px;
+  text-align: right;
+  white-space: nowrap;
+}
+.drg-num-input {
+  width: 74px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.4));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #ffffff) 6%, transparent);
+  color: var(--dsw-alias-label-primary, #f9fafb);
+  font: inherit;
+  font-size: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.drg-num-input:disabled {
+  opacity: 0.55;
+}
+.drg-num-input-error {
+  border-color: var(--dsw-alias-state-error-primary, #d03050);
+}
+.drg-num-unit {
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+  font-size: 12px;
+}
+.drg-setting-invalid {
+  margin: 6px 0 0;
+  color: var(--dsw-alias-state-error-primary, #d03050);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.drg-menu-error {
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--dsw-alias-label-secondary, #ffffff) 16%, transparent);
+}
+.drg-menu-off-hint,
+.drg-menu-saving {
+  margin: 8px 0 0;
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.drg-slider-input {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  margin: 6px 0 0;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--dsw-alias-state-business-primary, #4d6bfe) var(--drg-fill, 0%),
+    var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28)) var(--drg-fill, 0%)
+  );
+  cursor: pointer;
+  outline: none;
+}
+.drg-slider-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary, #4d6bfe);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+}
+.drg-slider-input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary, #4d6bfe);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+}
+.drg-slider-input:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
+  outline-offset: 6px;
+}
+.drg-slider-input:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .drg-progress-wrap {
   position: relative;
   display: inline-flex;
@@ -1530,7 +1270,7 @@ window.__ModuleLoader__.load({
   align-items: center;
   gap: 6px;
   min-width: 0;
-  max-width: min(220px, 100%);
+  max-width: min(240px, 100%);
   padding: 2px 10px;
   border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.24));
   border-radius: 999px;
@@ -1545,10 +1285,6 @@ window.__ModuleLoader__.load({
 .drg-progress-trigger:hover {
   border-color: color-mix(in srgb, var(--dsw-alias-label-secondary, #5a6c7d) 45%, transparent);
   background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.08));
-}
-.drg-progress-trigger:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
-  outline-offset: 2px;
 }
 .drg-progress-dot {
   flex: none;
@@ -1565,11 +1301,15 @@ window.__ModuleLoader__.load({
 .drg-progress-interrupt .drg-progress-dot {
   background: var(--dsw-alias-state-warning-primary, #d97706);
 }
+.drg-progress-expired .drg-progress-dot {
+  background: var(--dsw-alias-state-error-primary, #d03050);
+}
 .drg-progress-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .drg-progress-popover {
   position: absolute;
@@ -1578,7 +1318,7 @@ window.__ModuleLoader__.load({
   z-index: 60;
   box-sizing: border-box;
   width: max-content;
-  max-width: min(360px, calc(100vw - 16px));
+  max-width: min(380px, calc(100vw - 16px));
   padding: 10px 12px;
   border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.24));
   border-radius: 10px;
@@ -1623,7 +1363,7 @@ window.__ModuleLoader__.load({
 }
 @media (prefers-reduced-motion: reduce) {
   .drg-progress-busy .drg-progress-dot { animation: none; }
-  .drg-progress-trigger, .drg-progress-popover { transition: none; }
+  .drg-progress-trigger, .drg-progress-popover, .drg-chip-menu { transition: none; animation: none; }
 }
 
 .drg-config {
@@ -1648,32 +1388,22 @@ window.__ModuleLoader__.load({
   flex-wrap: wrap;
   gap: 12px;
 }
-.drg-config-title {
-  margin: 0;
-  font-size: 20px;
-  line-height: 1.35;
-  font-weight: 600;
-}
 .drg-config-heading {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
   gap: 8px;
 }
+.drg-config-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 600;
+}
 .drg-version {
   padding: 1px 8px;
   border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
   border-radius: 999px;
-  color: var(--dsw-alias-label-secondary, #5a6c7d);
-  font-size: 12px;
-  line-height: 1.6;
-}
-.drg-config-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  padding-top: 10px;
-  border-top: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.2));
   color: var(--dsw-alias-label-secondary, #5a6c7d);
   font-size: 12px;
   line-height: 1.6;
@@ -1698,11 +1428,6 @@ window.__ModuleLoader__.load({
 }
 .drg-help-open:hover {
   background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
-}
-.drg-help-open:focus-visible,
-.drg-modal-close:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
-  outline-offset: 2px;
 }
 .drg-modal-backdrop {
   position: fixed;
@@ -1771,17 +1496,6 @@ window.__ModuleLoader__.load({
   flex-direction: column;
   gap: 8px;
 }
-@media (max-width: 560px) {
-  .drg-modal-backdrop {
-    padding: 12px;
-  }
-  .drg-modal {
-    max-height: 86vh;
-  }
-  .drg-modal-body {
-    padding: 14px;
-  }
-}
 .drg-card {
   display: flex;
   flex-direction: column;
@@ -1847,23 +1561,6 @@ window.__ModuleLoader__.load({
 .drg-settings-card {
   gap: 8px;
 }
-.drg-why-card {
-  margin: 0;
-  padding: 7px 10px 7px 9px;
-  border: 1px solid rgba(240, 165, 0, 0.35);
-  border-left: 3px solid #f0a500;
-  border-radius: 6px;
-  background: rgba(240, 165, 0, 0.14);
-  color: var(--dsw-alias-label-primary, #1c2733);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.5;
-}
-.drg-config-foot {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 .drg-settings {
   display: flex;
   flex-direction: column;
@@ -1874,9 +1571,6 @@ window.__ModuleLoader__.load({
   justify-content: space-between;
   gap: 16px;
   padding: 12px 0;
-}
-.drg-setting + .drg-setting {
-  border-top: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.18));
 }
 .drg-setting-copy {
   min-width: 0;
@@ -1923,313 +1617,43 @@ window.__ModuleLoader__.load({
 .drg-switch-on .drg-switch-knob {
   transform: translateX(18px);
 }
-.drg-switch:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
-  outline-offset: 2px;
-}
 .drg-switch:disabled {
   opacity: 0.55;
   cursor: default;
 }
-.drg-setting-stack {
-  flex-direction: column;
-  align-items: stretch;
+.drg-chip-menu .drg-switch {
+  border-color: color-mix(in srgb, var(--dsw-alias-label-secondary, #ffffff) 35%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #ffffff) 12%, transparent);
+}
+.drg-chip-menu .drg-switch-on {
+  border-color: var(--dsw-alias-state-business-primary, #4d6bfe);
+  background: var(--dsw-alias-state-business-primary, #4d6bfe);
+}
+.drg-menu-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 10px;
 }
-.drg-seg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.drg-seg-btn {
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary, #5a6c7d);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-.drg-seg-btn:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
-}
-.drg-seg-btn-on {
-  border-color: var(--dsw-alias-state-business-primary, #4d6bfe);
-  color: var(--dsw-alias-state-business-primary, #4d6bfe);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4d6bfe) 10%, transparent);
-}
-.drg-seg-btn:focus-visible,
-.drg-num-input:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
-  outline-offset: 2px;
-}
-.drg-seg-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.drg-num {
+.drg-menu-visual {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  margin-top: 2px;
-}
-.drg-num-input {
-  width: 78px;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary, #1c2733);
-  font: inherit;
-  font-size: 13px;
-  text-align: right;
-}
-.drg-num-input:disabled {
-  opacity: 0.55;
-}
-.drg-num-unit {
-  color: var(--dsw-alias-label-secondary, #5a6c7d);
-  font-size: 13px;
-}
-.drg-setting-invalid {
-  margin: 4px 0 0;
-  color: var(--dsw-alias-state-error-primary, #d03050);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.drg-workspaces {
-  gap: 8px;
-}
-.drg-workspaces-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.drg-workspaces-addbtn {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary, #1c2733);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-.drg-workspaces-addbtn:hover:not(:disabled),
-.drg-workspaces-btn:hover:not(:disabled),
-.drg-workspaces-remove:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
-}
-.drg-workspaces-addbtn:focus-visible,
-.drg-workspaces-btn:focus-visible,
-.drg-workspaces-remove:focus-visible,
-.drg-workspaces-input:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe);
-  outline-offset: 2px;
-}
-.drg-workspaces-addbtn:disabled,
-.drg-workspaces-btn:disabled,
-.drg-workspaces-remove:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.drg-workspaces-add {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.drg-workspaces-input {
-  flex: 1 1 260px;
-  min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary, #1c2733);
-  font: inherit;
-  font-size: 13px;
-}
-.drg-workspaces-btn {
-  flex: 0 0 auto;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary, #1c2733);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-.drg-workspaces-save {
-  border-color: transparent;
-  background: var(--dsw-alias-state-business-primary, #4d6bfe);
-  color: #fff;
-}
-.drg-workspaces-save:hover:not(:disabled) {
-  background: var(--dsw-alias-state-business-primary, #4d6bfe);
-  opacity: 0.88;
-}
-.drg-workspaces-note,
-.drg-workspaces-empty {
-  margin: 0;
-  color: var(--dsw-alias-label-secondary, #5a6c7d);
-  font-size: 12px;
-  line-height: 1.6;
-}
-.drg-workspaces-error {
-  margin: 0;
-  color: var(--dsw-alias-state-error-primary, #d03050);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.drg-workspaces-error-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.drg-workspaces-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.2));
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.04));
-}
-.drg-workspaces-item {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 8px;
-  padding: 10px 12px;
-}
-.drg-workspaces-item + .drg-workspaces-item {
-  border-top: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.16));
-}
-.drg-workspace-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 45%;
-  overflow: hidden;
-  color: var(--dsw-alias-label-primary, #1c2733);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.drg-workspace-path-card {
-  display: inline-block;
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  padding: 1px 7px;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.24));
-  border-radius: 6px;
-  background: var(--dsw-alias-bg-module-platform, rgba(128, 128, 128, 0.06));
-  color: var(--dsw-alias-label-secondary, #5a6c7d);
-  font-size: 11px;
-  line-height: 1.6;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.drg-workspaces-item .drg-workspace-path-card {
-  flex: 1 1 auto;
-}
-.drg-workspaces-remove {
-  flex: 0 0 auto;
-  margin-left: auto;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.28));
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary, #5a6c7d);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.drg-workspaces.is-muted {
-  opacity: 0.5;
-}
-.drg-workspace-modal {
-  width: min(560px, 100%);
-  max-height: min(82vh, 680px);
-}
-.drg-workspace-modal-body {
+  justify-content: space-between;
   gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--dsw-alias-label-secondary, #ffffff) 22%, transparent);
 }
-.drg-workspace-options {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 300px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: 2px;
-}
-.drg-workspace-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.drg-menu-visual-copy {
   min-width: 0;
-  padding: 7px 9px;
-  border: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.2));
-  border-radius: 8px;
-  cursor: pointer;
 }
-.drg-workspace-option:hover {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.08));
+.drg-menu-visual .drg-menu-time-desc {
+  margin: 2px 0 0;
 }
-.drg-workspace-option.is-checked {
-  border-color: var(--dsw-alias-state-business-primary, rgba(77, 107, 254, 0.55));
-  background: var(--dsw-alias-interactive-bg-selected, rgba(77, 107, 254, 0.08));
-}
-.drg-workspace-check {
-  flex: 0 0 auto;
-  margin: 0;
-  accent-color: var(--dsw-alias-state-business-primary, #4d6bfe);
-}
-.drg-workspace-option .drg-workspace-name {
-  max-width: 40%;
-}
-.drg-workspace-option .drg-workspace-path-card {
-  flex: 1 1 auto;
-}
-.drg-workspaces-manual {
+.drg-config-foot {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-}
-.drg-workspaces-manual-title {
-  color: var(--dsw-alias-label-secondary, #5a6c7d);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-.drg-workspace-modal-foot {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex: 0 0 auto;
-  padding: 12px 18px;
-  border-top: 1px solid var(--dsw-alias-line-secondary, rgba(128, 128, 128, 0.18));
-}
-@media (max-width: 560px) {
-  .drg-workspace-modal-foot {
-    padding: 12px 14px;
-  }
+  gap: 4px;
 }
 .drg-config-status {
   min-height: 20px;
@@ -2261,6 +1685,11 @@ window.__ModuleLoader__.load({
 .drg-retry:hover {
   background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
 }
+@media (max-width: 560px) {
+  .drg-modal-backdrop { padding: 12px; }
+  .drg-modal { max-height: 86vh; }
+  .drg-modal-body { padding: 14px; }
+}
 `
 
     return {
@@ -2278,7 +1707,7 @@ window.__ModuleLoader__.load({
 
         ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
           name: 'conversation.input.right',
-          id: 'dsh-plugin-expert-mode',
+          id: 'dsh-plugin-align-first',
           order: 10,
           locale: NS,
           inject: (sessionId) => ({
@@ -2288,22 +1717,22 @@ window.__ModuleLoader__.load({
 
         ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
           name: 'conversation.composer.dock',
-          id: 'dsh-plugin-expert-mode-progress',
+          id: 'dsh-plugin-align-first-progress',
           order: 20,
           locale: NS,
         }, ProgressDock))
 
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
-          id: 'dsh-plugin-expert-mode',
+          id: 'dsh-plugin-align-first',
           order: 300,
-          label: () => '专家模式',
+          label: () => '需求对齐模式',
           locale: NS,
         }, ExpertConfigPage))
 
         ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
           name: 'plugins.bundle.config',
-          key: 'dsh-plugin-expert-mode',
+          key: 'dsh-plugin-align-first',
           locale: NS,
         }, BundleConfigSeat))
       },

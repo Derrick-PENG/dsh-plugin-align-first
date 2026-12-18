@@ -1,61 +1,38 @@
 /**
- * dsh-plugin-expert-mode — host half.
+ * dsh-plugin-align-first — host half.
  *
- * 专家模式是会话级开关：状态折叠自本会话的 /expert 命令事件，
- * 不新增事件类型；开启时往系统提示里加一段要求，关闭时整段撤掉。不改工具权限、不限制计划模式。
- * 复述确认门禁分三档：strict（全部拦）/ readonly（默认，只读工具按预算放行）/ off（不拦）。
- *
- * 配置项：
- * - showInputButton：输入框里是否显示「专家」按钮；
- * - defaultOnNewSession：新对话是否一律默认开启专家模式（默认关闭）；
- * - defaultOnWorkspaces：只在新对话默认不打开时生效的默认开启工作区名单，
- *   按会话的工作区路径（忽略大小写、斜杠和末尾分隔符）匹配，只影响新对话；
- * - restatementGate：复述确认门禁档位（strict / readonly / off）；
- * - readonlyMaxCalls / readonlyMaxSeconds：改需求前只读放行的次数和秒数预算；
- * - queryMaxCalls / queryMaxSeconds：纯查询的只读次数和秒数预算；
- * - deepResearch / deepResearchMaxCalls / deepResearchMaxSeconds：深度调研开关与预算。
- * 设置页按场景分卡片（0.7.1），每张卡标题下方有彩色高亮的缩小版说明卡（0.7.4）。
- * 输入框下方的进度改为短摘要小条，悬停或键盘聚焦弹出完整进度气泡（0.7.5）。
- * /expert 后面跟需求时开启专家模式并把需求文字作为本轮用户消息交给 AI（0.7.2）。
+ * 需求对齐模式（原“专家模式”）：会话级开关，状态折叠自本会话的 /expert 命令事件。
+ * 开启时往系统提示里加一段要求，并在每一步注入当前剩余时间；关闭时整段撤掉。
+ * 工具调用不按工具类型限制：允许调研分析、对齐需求，不允许直接干活由提示词约束；
+ * 硬控制只在“调研对齐阶段”的超时上——到点后拦住工具调用，让 Agent 用文字收尾。
  */
 
 import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 
-export const name = 'dsh-plugin-expert-mode'
+export const name = 'dsh-plugin-align-first'
 export const inject = ['systemPrompt', 'sessionProjections']
 
 const PROJECTION_KEY = 'expert'
-const SECTION_NAME = 'expert:policy'
+const SECTION_NAME = 'align-first:policy'
+const VISUAL_AID_SECTION = 'align-first:visual-aid'
+const PROGRESS_SECTION = 'align-first:progress'
+const PROJECT_CONTEXT_SECTION = 'align-first:project'
 const COMMAND_NAME = 'expert'
-const CONFIG_PATH = '/api/dsh-plugin-expert-mode/config'
-const WORKSPACES_PATH = '/api/dsh-plugin-expert-mode/workspaces'
-const WRITE_HEADER = 'x-dsh-plugin-expert-mode'
+const CONFIG_PATH = '/api/dsh-plugin-align-first/config'
+const WRITE_HEADER = 'x-dsh-plugin-align-first'
 const MAX_BODY_BYTES = 16 * 1024
-const WORKSPACE_LIST_MAX_ITEMS = 200
-const WORKSPACE_PATH_MAX_CHARS = 4096
 
-const QUERY_MARK = '【专家模式·查询】'
-const GATE_MODES = ['strict', 'readonly', 'off']
-const DEFAULT_GATE_MODE = 'readonly'
-const DEFAULT_READONLY_MAX_CALLS = 4
-const DEFAULT_READONLY_MAX_SECONDS = 20
-const DEFAULT_QUERY_MAX_CALLS = 15
-const DEFAULT_QUERY_MAX_SECONDS = 120
-const DEFAULT_DEEP_MAX_CALLS = 30
-const DEFAULT_DEEP_MAX_SECONDS = 300
-const DEFAULT_DEEP_RESEARCH = false
-const MAX_READONLY_CALLS = 50
-const MIN_READONLY_SECONDS = 5
-const MAX_READONLY_SECONDS = 600
-const PROJECT_CONTEXT_SECTION = 'expert:project'
+const QUERY_MARK = '【需求对齐模式·查询】'
+const DEFAULT_TIME_LIMIT_SECONDS = 120
+const MIN_TIME_LIMIT_SECONDS = 10
+const MAX_TIME_LIMIT_SECONDS = 600
 const PROJECT_FILES = ['AGENTS.md', 'CONTEXT.md', 'README.md']
 const PROJECT_FILE_MAX_CHARS = 6000
 const PROJECT_CONTEXT_MAX_CHARS = 14000
 const PROJECT_DIR_MAX_ENTRIES = 60
 const PROJECT_FILE_MAX_BYTES = 256 * 1024
-const DEEP_RESEARCH_CUE = /(深度调研|充分调研|全面调研|仔细调研|深入调研|深入研究|先调研|调研一下|调研下|做(个|一次)?调研|研究一下|研究下|research|investigate|deep\s*dive|look\s+into)/i
 
 const PLUGIN_VERSION = (() => {
   try {
@@ -66,18 +43,20 @@ const PLUGIN_VERSION = (() => {
   }
 })()
 
-const POLICY_TEXT = `专家模式已开启（会话级；在用户执行 /expert off 之前一直有效）。它只改变你做事和作答的方式，不扩大你可用工具的范围、也不改审批规则；只是在复述确认前会按门禁档位拦住改文件和执行命令。
+const POLICY_TEXT = `需求对齐模式已开启（会话级；在用户执行 /expert off 之前一直有效）。这个模式只做一件事：先通过调研分析把需求对齐，再等用户确认。它不按工具类型限制你：插件允许调用工具、也取消了过去按工具类型和只读次数的拦截，只控制“调研分析、复述确认”这一段的思考分析时间上限。
 
-在本模式下，一律遵守这九条：
-1. 收到任何新需求、需求变更或补充后，先别动手改，也先别调用写类工具或执行命令。系统已经自动读取当前工作区的 AGENTS.md、CONTEXT.md、README.md 和根目录列表并附在本段后面，直接参考即可，不要重复打开这些文件；只有确实还缺别的材料时，才在预算内用只读工具（读文件、列目录、搜索、看图）快速补看相关文件，再往下走。只读查看有次数和时间上限（改需求默认最多 4 次、20 秒；纯查询 15 次、120 秒；开启深度调研且你明确要求调研时 30 次、300 秒），够用即可，不要长时间调研；额度用完会立刻被拦住——要马上停下，不要换别的工具重试。看完后用你自己的话做一次整体需求复述——把用户的目标、要解决的问题、具体要求、限制和验收标准完整说清楚（连同前文已确认的背景，不能只复述这次改的一小句）；如果复述里用了用户可能听不懂的专业术语，要加一个「术语说明」要点，用尽可能简短的分点逐条解释每个术语的含义；复述完就停下，等用户确认。没经过确认不能改文件、执行命令、创建或删除任何东西。
-2. 只有用户本轮消息本身是且仅是明确确认（例如只回复“确定”“确认”“好”“可以”“继续”“好的，开始吧”“就按你刚才说的做”这类，且没有任何新增、修改或补充），才可以直接执行上一轮已经复述并等待确认的方案。除此以外，任何新需求、修改或补充——包括“改为……”“挪到……”“优化一下”“顺便……”“直接改吧”“马上做”——都必须先整体复述并等确认，不得先动手。拿不准是提问还是改动时，按改动处理，先复述。
-3. 用户只是提问或查项目现状（不是要你改东西）时，不用先复述：可以先用只读工具查文件，再直接回答；这一轮仍然不允许改文件或执行命令。如果系统提示还在要求你先复述而用户其实只是提问，就在回复第一行写「${QUERY_MARK}」，然后只读查完直接回答。
+在本模式下，一律遵守这几条：
+0. 时间：每轮用户消息到达后重新计时；上限只能设在 10 秒到 10 分钟之间，默认 2 分钟，用户可以在按钮菜单里拖动滑块或手动填写。每一步开始前都会有一条「需求对齐计时」提示，写明本轮上限、已用和剩余秒数——你自己也要时刻留意还剩多少时间。时间只约束调研分析、需求复述这一阶段：在时间用完前做完必要的调研分析并完成复述；剩得不多就收尾、不要开新调研；到上限后插件会拦住所有工具调用，你必须立刻停止调研和工具调用，直接用文字给出已对齐的结论或需求复述（并说明未查完、待确认的点）。到点只是停止分析，不等于用户已确认，绝不能因此开始动手干活。
+1. 收到任何新需求、需求变更或补充后，先别动手改，也先别改文件或执行会改变状态的操作。系统已自动读取当前工作区的 AGENTS.md、CONTEXT.md、README.md 和根目录列表并附在本段后面，直接参考即可，不要重复打开这些文件；缺什么再用工具查。工具允许调用、插件不按工具类型拦（审批规则照旧），但只能用来做调研分析、对齐需求：读文件、列目录、搜索、查资料、查看现状、跑只读命令、分析方案都可以；不允许用工具直接干活——不得写文件、改配置、装依赖、提交、部署、发消息、操作界面或执行任何会改变系统状态的命令。看够后用你自己的话做一次整体需求复述——把用户的目标、要解决的问题、具体要求、限制和验收标准完整说清楚（连同前文已确认的背景，不能只复述这次改的一小句）；如果复述里用了用户可能听不懂的专业术语，要加一个「术语说明」要点，用尽可能简短的分点逐条解释每个术语的含义；复述完就停下，等用户确认。
+2. 只有用户本轮消息本身是且仅是明确确认（例如只回复“确定”“确认”“好”“可以”“继续”“好的，开始吧”“就按你刚才说的做”这类，且没有任何新增、修改或补充），才可以直接执行上一轮已经复述并等待确认的方案。纯确认之后、真正开始干活之前，你必须先把上一轮已经对齐的完整需求原样、完整地再打印一遍（目标、要解决的问题、具体要求、限制、验收标准、术语说明以及前文已确认的背景一项都不能少；上一版如果有遗漏就补全），然后用一句话说明开始执行，紧接着直接动手：不要再次停下等用户回复，也不要问“可以开始吗”“确认吗”。纯确认之后进入执行阶段，时间上限不再拦截，工具按正常规则使用。除此以外，任何新需求、修改或补充——包括“改为……”“挪到……”“优化一下”“顺便……”“直接改吧”“马上做”——都必须先整体复述并等确认，不得先动手。拿不准是提问还是改动时，按改动处理，先复述。
+3. 用户只是提问或查项目现状（不是要你改东西）时，不用先复述：可以用工具查（同样只做调研，不允许改东西），查完直接回答；这一轮的时间上限照样算。如果系统提示还在要求你先复述而用户其实只是提问，就在回复第一行写「${QUERY_MARK}」，然后查完直接回答。
 4. 如果用户表达不清，就给他 8~12 个这个领域专家会用的专业词，用专业语言重写他的需求；回答始终要有结构、简洁明了、易读易懂。
 5. 不要最小改动，不要打补丁式的方案：先判断问题的本质和根因，再给出结构上合理、能真正解决问题的方案。
 6. 让任务更深，而不是更大：主动挖掘用户可能想要但没说的需求，并告诉他怎么做决定、从哪里拿信息、怎么检查结果；主动说出顶级专家会做但用户没问的事——该看的一手材料、具体方法，以及能证明结果正确的客观证据。
 7. 所有结论都要有实证：给用户可以检验的证据（数据、来源、命令输出、文件、可复现的步骤等），不能只说“已完成”。
-8. 「边做边汇报」是全局要求，不开专家模式也一样生效，这里同样遵守（具体做法见全局进度汇报那一节）。
-9. 执行过程中如果收到用户的新消息（不是纯确认）：先停下当前推进，按新消息的意思处理——是叫停（如“停”“先别动”“等一下”），就只回一句话说明已经停下、等用户指示，不再调用工具；是改需求或补需求，就把之前已确认的内容和这次变更合并成更新后的整体需求，重新完整复述并停下等确认，并写清哪些已做的保留、哪些作废；是问进展，就先一句话报当前进度，再等用户指示，不要调用工具。这种时候工具会被拦住，不要换别的工具重试。
+8. 如果系统提示里有「边做边汇报」规则（说明用户开了这个开关），就照它做：干活时按阶段用一句纯文本报进度；没开就不用特意按阶段汇报。
+9. 执行过程中如果收到用户的新消息（不是纯确认）：先停下当前推进，按新消息的意思处理——是叫停（如“停”“先别动”“等一下”），就只回一句话说明已经停下、等用户指示，不再调用工具；是改需求、补需求，或者看似提问但带着改动线索（要改、要加、要删、要调、要换），就按新需求走四步：① 逐条列出“到目前为止已经做了哪些任务”（做到哪一步、改过哪些文件、跑过哪些命令和结果、哪些还没开始）；② 把这次插入的内容合并进剩余任务，写清哪些已完成保留、哪些作废、哪些新增；③ 用合并后的整体需求重新完整复述；④ 停下等用户确认，不许继续推进原来的任务；是问进展，就先一句话报当前进度，再等用户指示，不要调用工具。这种打断轮同样只做调研分析、对齐需求，不直接干活。
+10. 到上限被工具守卫拦住后，不要换别的工具重试，立刻用文字收尾；时间到了不代表用户确认了方案。
 
 不要在回复里重复这些规则本身。`
 
@@ -117,65 +96,10 @@ const STATUS_PATTERN = /(进度|到哪了|做到哪|做到哪了|怎么样了|�
 const QUESTION_CUE = /[?？]|吗|什么|为什么|怎么|怎样|如何|哪|哪些|哪个|哪里|是否|是不是|有没有|能不能|可不可以|多少|几个|几时|何时/
 const CHANGE_CUE = /(帮我|给我|请你|麻烦你?|顺便|麻烦|改|修复|修好|修一下|实现|添加|加上|增加|删除|删掉|创建|新建|写一个|写一下|写个|执行|运行|安装|升级|更新|替换|调整|优化|重构|重启|生成|部署|提交|合并|移动|挪|配置|处理一下|做一下|搞一下)/
 const QUESTION_REQUEST_CUE = /(帮我|给我|请你|麻烦你?|顺便|麻烦|能不能|可不可以|能否|能帮我|可以帮我)/
-
-const READONLY_TOOL_NAMES = new Set([
-  // 本机 OPS 工具
-  'ops_inspect_local_file', 'ops_glob', 'ops_grep', 'read_image', 'ops_stat', 'ops_list', 'ops_ls', 'ops_cat',
-  // 常见只读文件工具（兼容不同通道/宿主）
-  'read', 'read_file', 'readfile', 'cat', 'view', 'view_image',
-  'glob', 'grep', 'ls', 'list_dir', 'list_directory', 'list_files', 'listfiles', 'find',
-])
-// DSH 的工具定义目前没有只读元数据，这里用保守的名字/动词判断：
-// 名字里出现写类动词一律不算只读；没有明确的只读动词也不算只读。
-// 如果未来的工具定义带只读标记（readOnlyHint / readOnly / annotations.readOnlyHint），优先认标记。
-const READONLY_VERB_TOKENS = new Set([
-  'read', 'get', 'list', 'ls', 'search', 'query', 'inspect', 'view', 'show', 'describe', 'stat', 'diff',
-  'glob', 'grep', 'find', 'cat', 'head', 'tail', 'count', 'lookup', 'fetch', 'status', 'check', 'scan',
-  'peek', 'look', 'info', 'help', 'screenshot', 'ocr', 'memory', 'events', 'parse', 'discover', 'who',
-  'where', 'which', 'enumerate', 'exists',
-])
-const MUTATION_TOOL_TOKENS = new Set([
-  'write', 'edit', 'create', 'add', 'delete', 'del', 'remove', 'rm', 'update', 'set', 'put', 'post', 'patch',
-  'move', 'mv', 'rename', 'copy', 'cp', 'save', 'install', 'uninstall', 'restart', 'kill', 'stop', 'start',
-  'run', 'exec', 'execute', 'apply', 'commit', 'push', 'publish', 'send', 'upload', 'download', 'import',
-  'export', 'make', 'build', 'generate', 'sync', 'modify', 'change', 'insert', 'replace', 'clear', 'reset',
-  'merge', 'deploy', 'notify', 'ask', 'open', 'close', 'click', 'type', 'drag', 'scroll', 'tap', 'resize',
-  'toggle', 'enable', 'disable', 'approve', 'submit', 'register', 'unregister', 'cancel', 'abort', 'wait',
-  'hold', 'schedule', 'assign', 'mark', 'select', 'choose', 'fill', 'navigate', 'launch', 'boot', 'shutdown',
-  'reload', 'refresh', 'finish', 'complete', 'archive', 'unarchive', 'shell', 'terminal', 'chmod', 'chown',
-  'touch', 'mkdir', 'rmdir', 'mount', 'unmount', 'reboot', 'call', 'invoke', 'trigger', 'spawn', 'fork',
-])
 const INTERRUPT_KINDS = ['none', 'stop', 'status', 'change']
 
-function toolTokens(name) {
-  return String(name)
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((token) => token !== '')
-}
-
-function isReadonlyToolName(name, definition) {
-  if (definition !== null && typeof definition === 'object') {
-    const hints = [
-      definition.readOnlyHint,
-      definition.readonly,
-      definition.annotations?.readOnlyHint,
-      definition.annotations?.readOnly,
-    ]
-    if (hints.some((hint) => hint === false)) return false
-    if (hints.some((hint) => hint === true)) return true
-  }
-  if (typeof name !== 'string') return false
-  const lower = name.trim().toLowerCase()
-  if (lower === '') return false
-  if (READONLY_TOOL_NAMES.has(lower)) return true
-  const tokens = toolTokens(lower)
-  if (tokens.length === 0) return false
-  if (tokens.some((token) => MUTATION_TOOL_TOKENS.has(token))) return false
-  const tail = tokens[tokens.length - 1]
-  if (READONLY_TOOL_NAMES.has(tail)) return true
-  return tokens.some((token) => READONLY_VERB_TOKENS.has(token))
+function isRecord(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isHumanMessage(message) {
@@ -183,8 +107,8 @@ function isHumanMessage(message) {
 }
 
 function extractUserText(message) {
-  if (typeof message.content === 'string') return message.content
-  if (!Array.isArray(message.content)) return ''
+  if (typeof message?.content === 'string') return message.content
+  if (!Array.isArray(message?.content)) return ''
   return message.content
     .filter((block) => isRecord(block) && block.type === 'text' && typeof block.text === 'string')
     .map((block) => block.text)
@@ -192,7 +116,7 @@ function extractUserText(message) {
 }
 
 function hasNonTextContent(message) {
-  return Array.isArray(message.content) && message.content.some((block) => !isRecord(block) || block.type !== 'text')
+  return Array.isArray(message?.content) && message.content.some((block) => !isRecord(block) || block.type !== 'text')
 }
 
 function normalizeUserText(raw) {
@@ -242,106 +166,173 @@ function classifyUserMessage(message, state) {
   return 'change'
 }
 
-function isRecord(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-const RESTATE_GATE_TEXT = '专家模式：本轮用户消息包含新需求、修改或补充，还没经过整体需求复述和用户确认。现在不能调用任何工具。请先用文字完整复述用户的目标、要求、限制和验收标准，复述完就停下等用户确认。'
-const READONLY_WRITE_GATE_TEXT = '专家模式：本轮用户消息包含新需求、修改或补充，还没经过整体需求复述和用户确认。现在只能做只读查看（读文件、列目录、搜索、看图），不能改文件或执行命令。先只读看完项目约定和现状，再用文字完整复述用户的目标、要求、限制和验收标准，复述完就停下等用户确认。'
-const INTERRUPT_GATE_TEXT = '专家模式：用户在你执行任务的过程中发来了改动或补充，还没重新确认。现在不能改文件或执行命令。先停下当前推进，把之前已确认的内容和这次变更合并成更新后的整体需求，重新完整复述并停下等用户确认，并写清哪些已做的保留、哪些作废；复述完之前只允许在预算内做必要的只读查看。不要换别的工具重试。'
-const STRICT_INTERRUPT_GATE_TEXT = '专家模式：用户在你执行任务的过程中发来了改动或补充，还没重新确认。现在不能调用任何工具。先停下当前推进，把之前已确认的内容和这次变更合并成更新后的整体需求，重新完整复述并停下等用户确认，并写清哪些已做的保留、哪些作废。不要换别的工具重试。'
-const STOP_GATE_TEXT = '专家模式：用户已经叫停，现在不能调用任何工具。只用一句话说明已经停下来、等用户指示。'
-const STATUS_GATE_TEXT = '专家模式：用户在问进展，现在不能调用任何工具。先用一句话报当前进度，再等用户指示。'
-const QUERY_GATE_TEXT = '专家模式：用户这一轮只是提问或查项目现状，只能做只读查看（读文件、列目录、搜索、看图），不能改文件或执行命令。查完直接回答。'
-const PROGRESS_DENIAL_MARK = '【专家模式·进度提醒】'
+const STOP_GATE_TEXT = '需求对齐模式：用户已经叫停，现在不能调用任何工具。只用一句话说明已经停下来、等用户指示。'
+const STATUS_GATE_TEXT = '需求对齐模式：用户在问进展，现在不能调用任何工具。先用一句话报当前进度，再等用户指示。'
+const TIME_UP_GATE_TEXT = '需求对齐模式：本轮思考分析时间已到上限，现在起不能调用任何工具，也不要换别的工具重试。请立刻停止调研，直接用文字给出已对齐的需求复述或结论（改需求打断轮按“盘点已做—合并剩余—整体复述—等确认”四步收尾），写明未查完或待确认的点，然后停下等用户确认。到点不代表用户已确认，绝不能因此开始动手干活。'
+const TIME_UP_QUERY_GATE_TEXT = '需求对齐模式：本轮思考分析时间已到上限，现在起不能调用任何工具，也不要换别的工具重试。到点也不代表用户已确认。请立刻停止调研，直接基于已看到的内容用文字回答；还没查完的地方说明清楚，请用户下一轮再继续或调大时间上限。'
+const PROGRESS_DENIAL_MARK = '【进度提醒】'
 const SILENT_STEPS_BEFORE_NUDGE = 3
 const MAX_PROGRESS_NUDGES_PER_TURN = 2
 const PROGRESS_TEXT_LIMIT = 120
 const PROGRESS_GATE_TEXT = `${PROGRESS_DENIAL_MARK}你已经连续 ${SILENT_STEPS_BEFORE_NUDGE} 步只调用工具、没跟用户说进度，这次调用先被拦住了。请在这一轮里先用一句纯文本告诉用户“做到哪了、发现了什么、下一步做什么”，然后紧接着重新发起刚才想调用的工具继续干，不用等用户回复。`
-const PROGRESS_POLICY_TEXT = `边做边汇报（全局要求：任何会话、任何仓库都生效，专家模式开没开都一样）：
+const PROGRESS_POLICY_TEXT = `边做边汇报（用户已开启这个开关：所有对话都生效，需求对齐模式开没开都一样）：
 干活过程中要按阶段向用户汇报，不要闷头苦干：开始动手、完成一个重要步骤或一批工具操作、有了阶段性发现、遇到失败需要重试、临时调整方向，或者要等用户/外部结果时，先用一句纯文本说清楚“做到哪了、发现了什么、下一步做什么”，再继续；不必每次工具调用都汇报，但也不能连续多步一句话不说。汇报就是普通的回复文字，不要为了汇报额外调用工具，也不要刷屏。
 如果连续 ${SILENT_STEPS_BEFORE_NUDGE} 步只调用工具、不跟用户说进度，下一次工具调用会先被拦住，要求先报一句再继续。
 
  不要在回复里重复这些规则本身。`
 
-function readonlyBudgetExhaustedText(config, queryOnly, limits) {
-  const effective = limits ?? budgetForLimits(config, queryOnly)
-  const text = `最多 ${effective.calls} 次、${effective.seconds} 秒`
-  if (queryOnly) {
-    return `专家模式：这一轮只读查看的额度已用完（${text}）。请立刻停止调用工具，不要换别的工具重试；基于已经看到的内容直接回答。要再读文件或动手改，先完整复述需求并等用户确认。`
-  }
-  return `专家模式：只读查看的额度已用完（${text}），现在不能继续调用工具。请立刻停止调用工具，不要换别的工具重试；先用文字完整复述用户的目标、要求、限制和验收标准，复述完就停下等用户确认。`
+const VISUAL_AID_POLICY_TEXT = `画图说明已开启：适合解释结构、流程、对比、关系或界面时，主动用示意图、流程图、对比表、HTML 小样例等辅助说明，让人一眼看懂，别只堆文字。
+- 对方要的是说明、不是真实改动：图和 HTML 是辅助说明，标清“示意”/“示例数据”；没有可用的画图或渲染工具时，用文本示意图、Markdown 表格或代码块代替，不要假装已经生成或渲染。
+- 需求确认前，画图或 HTML 只是用来对齐需求，不等于开始干活：不能借机改动项目文件、配置或系统状态；需要交付的文件和真实改动要等确认后再做。`
+
+function normalizeTimeLimit(value, fallback = DEFAULT_TIME_LIMIT_SECONDS) {
+  const number = Number(value)
+  if (!Number.isFinite(number)) return fallback
+  return Math.min(MAX_TIME_LIMIT_SECONDS, Math.max(MIN_TIME_LIMIT_SECONDS, Math.round(number)))
 }
 
-function budgetForLimits(config, queryOnly, deepResearch = false) {
-  if (queryOnly) {
-    return { kind: 'query', calls: config.queryMaxCalls ?? DEFAULT_QUERY_MAX_CALLS, seconds: config.queryMaxSeconds ?? DEFAULT_QUERY_MAX_SECONDS }
-  }
-  if (deepResearch) {
-    return { kind: 'deep', calls: config.deepResearchMaxCalls ?? DEFAULT_DEEP_MAX_CALLS, seconds: config.deepResearchMaxSeconds ?? DEFAULT_DEEP_MAX_SECONDS }
-  }
-  return { kind: 'readonly', calls: config.readonlyMaxCalls ?? DEFAULT_READONLY_MAX_CALLS, seconds: config.readonlyMaxSeconds ?? DEFAULT_READONLY_MAX_SECONDS }
+function isValidTimeLimit(value) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= MIN_TIME_LIMIT_SECONDS && value <= MAX_TIME_LIMIT_SECONDS
+}
+
+function formatDuration(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0))
+  if (total < 60) return `${total} 秒`
+  const minutes = Math.floor(total / 60)
+  const rest = total % 60
+  return rest === 0 ? `${minutes} 分钟` : `${minutes} 分 ${rest} 秒`
 }
 
 /**
- * 当前会话状态下是否处于只读预算场景；不处于预算场景返回 null。
- * - 纯查询：始终允许只读，按查询预算；
- * - 改需求且门禁档位是 readonly：按改需求预算；若开了深度调研且本轮用户明确要求调研，放宽到深度调研预算；
- * - 其它（门禁 off/strict、叫停、问进展）不走只读预算。
+ * 解析 /expert 后面的参数：
+ * - 空、on、开启 → 开启；off、关闭 → 关闭；
+ * - limit 90、上限 90、90、90秒、2分钟 → 设置时间上限（10~600 秒）；
+ * - visual on/off（画图 on/off）→ 开关「画图说明」；
+ * - 其它 → 当作新需求文字交给 AI，同时开启模式。
  */
-function budgetFor(state, config) {
-  if (!state?.active) return null
-  const interruptKind = state.interruptKind ?? 'none'
-  if (interruptKind === 'stop' || interruptKind === 'status') return null
-  if (state.queryOnly) return budgetForLimits(config, true, false)
-  const gateMode = config.restatementGate ?? DEFAULT_GATE_MODE
-  if (state.pendingRestatement && gateMode === 'readonly') {
-    const deep = config.deepResearch === true && state.researchRequested === true
-    return budgetForLimits(config, false, deep)
+function parseTimeLimitToken(token) {
+  const match = /^(\d+(?:\.\d+)?)\s*(秒|s|sec|secs|seconds?|分钟|分|mins?|minutes?|m)?$/i.exec(String(token ?? '').trim())
+  if (match === null) return null
+  let seconds = Number(match[1])
+  const unit = (match[2] ?? '秒').toLowerCase()
+  if (unit === 'm' || unit.startsWith('分') || unit.startsWith('min')) seconds *= 60
+  seconds = Math.round(seconds)
+  if (!Number.isFinite(seconds)) return null
+  if (seconds < MIN_TIME_LIMIT_SECONDS || seconds > MAX_TIME_LIMIT_SECONDS) return { invalid: true }
+  return { seconds }
+}
+
+function parseCommandInput(rawArgs) {
+  const raw = typeof rawArgs === 'string' ? rawArgs.trim() : ''
+  if (raw === '') return { kind: 'on' }
+  const lower = raw.toLowerCase()
+  if (lower === 'on' || raw === '开启' || raw === '打开') return { kind: 'on' }
+  if (lower === 'off' || lower === 'close' || raw === '关闭' || raw === '关') return { kind: 'off' }
+  const visual = /^(?:visual|draw|画图|图示)\s*(on|off|开启|打开|关闭|关)?$/i.exec(lower)
+  if (visual !== null) {
+    const flag = (visual[1] ?? 'on').toLowerCase()
+    return flag === 'off' || flag === '关闭' || flag === '关'
+      ? { kind: 'visual-off' }
+      : { kind: 'visual-on' }
   }
-  return null
+  const prefix = /^(?:limit|上限)\s*(.*)$/i.exec(raw)
+  if (prefix !== null) {
+    const trailing = prefix[1].trim()
+    if (trailing === '') return { kind: 'limit-invalid', raw: trailing }
+    const spec = parseTimeLimitToken(trailing)
+    if (spec === null || spec.invalid === true) return { kind: 'limit-invalid', raw: trailing }
+    return { kind: 'limit', seconds: spec.seconds }
+  }
+  if (/^\d/.test(raw)) {
+    const spec = parseTimeLimitToken(raw)
+    if (spec !== null) {
+      if (spec.invalid === true) return { kind: 'limit-invalid', raw }
+      return { kind: 'limit', seconds: spec.seconds }
+    }
+  }
+  return { kind: 'request', text: raw }
+}
+
+function isAnalysisPhase(state) {
+  if (state?.active !== true) return false
+  const interruptKind = state.interruptKind ?? 'none'
+  if (interruptKind === 'stop' || interruptKind === 'status') return false
+  return state.pendingRestatement === true || state.queryOnly === true
+}
+
+function timerFor(state, now = Date.now()) {
+  if (!isAnalysisPhase(state)) return null
+  const startedAt = state.turnStartedAt
+  if (typeof startedAt !== 'number' || !Number.isFinite(startedAt) || startedAt <= 0) return null
+  const limitSeconds = normalizeTimeLimit(state.timeLimitSeconds, DEFAULT_TIME_LIMIT_SECONDS)
+  const elapsedMs = Math.max(0, now - startedAt)
+  const remainingMs = Math.max(0, limitSeconds * 1000 - elapsedMs)
+  return {
+    limitSeconds,
+    startedAt,
+    elapsedMs,
+    elapsedSeconds: Math.floor(elapsedMs / 1000),
+    remainingMs,
+    remainingSeconds: Math.max(0, Math.ceil(remainingMs / 1000)),
+    expired: remainingMs <= 0,
+  }
+}
+
+function buildTimerNotice(timer) {
+  const limit = timer.limitSeconds
+  const remaining = Math.max(0, timer.remainingSeconds)
+  const elapsed = Math.max(0, timer.elapsedSeconds)
+  const head = `【需求对齐计时】本轮思考分析上限 ${formatDuration(limit)}（${limit} 秒）；已用 ${formatDuration(elapsed)}，剩余 ${remaining} 秒。`
+  if (timer.expired) {
+    return head + '时间已到上限：现在起所有工具调用都会被拦住。请立刻停止调研和工具调用，直接用文字收尾——输出需求复述或结论（改需求打断轮按“盘点已做—合并剩余—整体复述—等确认”四步）；到点不代表用户已确认，绝不能因此开始动手干活。这条是系统计时提示，不用对用户复述它。'
+  }
+  if (remaining <= 15) {
+    return head + '时间不多了，请自己留意剩余时间，马上收尾：不要开新的调研，尽快输出需求复述或结论。到点后工具调用会被拦住。这条是系统计时提示，不用对用户复述它。'
+  }
+  if (remaining <= 45) {
+    return head + '请自己留意时间还剩多少，开始收缩调研范围，保证在到点前完成调研分析和需求复述。到点后工具调用会被拦住。这条是系统计时提示，不用对用户复述它。'
+  }
+  return head + '请自己留意剩余时间，按时完成调研分析和需求复述；到点后工具调用会被拦住，只能直接用文字给出结论或复述。这条是系统计时提示，不用对用户复述它。'
+}
+
+function makeTimerNotice(timer) {
+  return deepFreeze({
+    id: randomUUID(),
+    role: 'user',
+    content: [{ type: 'text', text: buildTimerNotice(timer) }],
+    source: { kind: 'expert-mode-timer', form: 'notice', summary: '需求对齐模式计时' },
+  })
 }
 
 function progressGateReason(state, nudges) {
-  const progress = state.progress
-  if (!state.hasHuman || progress.turn === null) return undefined
+  const progress = state?.progress
+  if (!state?.hasHuman || progress === undefined || progress.turn === null) return undefined
   const counted = typeof nudges === 'number' ? nudges : progress.nudges
   if (progress.stepText || counted >= MAX_PROGRESS_NUDGES_PER_TURN) return undefined
   if (progress.silentSteps < SILENT_STEPS_BEFORE_NUDGE) return undefined
   return PROGRESS_GATE_TEXT
 }
 
-const DEFAULT_GATE_CONFIG = {
-  restatementGate: DEFAULT_GATE_MODE,
-  readonlyMaxCalls: DEFAULT_READONLY_MAX_CALLS,
-  readonlyMaxSeconds: DEFAULT_READONLY_MAX_SECONDS,
-}
-
+/**
+ * 工具守卫：不再按工具类型或只读次数拦截。
+ * 1) 用户叫停/问进展时不让调用工具；
+ * 2) 需求对齐模式的调研分析阶段到时间上限后拦住所有工具调用；
+ * 3) 开了「边做边汇报」时，连续多步只调工具不汇报进度，拦住一次要求先汇报。
+ */
 function guardReason(state, options = {}) {
-  const config = options.config ?? DEFAULT_GATE_CONFIG
-  const readonly = isReadonlyToolName(options.toolName, options.definition)
-  const nudges = typeof options.nudges === 'number' ? options.nudges : state.progress.nudges
-  const gateMode = config.restatementGate ?? DEFAULT_GATE_MODE
   if (state.active) {
     const interruptKind = state.interruptKind ?? 'none'
     if (interruptKind === 'stop') return STOP_GATE_TEXT
     if (interruptKind === 'status') return STATUS_GATE_TEXT
-    if (state.queryOnly) {
-      if (!readonly) return QUERY_GATE_TEXT
-      if (options.budget === 'exceeded') return readonlyBudgetExhaustedText(config, true, budgetForLimits(config, true, false))
-      return undefined
-    }
-    if (state.pendingRestatement && gateMode !== 'off') {
-      if (gateMode === 'readonly' && readonly) {
-        if (options.budget === 'exceeded') return readonlyBudgetExhaustedText(config, false, budgetFor(state, config))
-        return undefined
+    if (isAnalysisPhase(state)) {
+      const timer = timerFor(state, options.now ?? Date.now())
+      if (timer !== null && timer.expired) {
+        return state.queryOnly ? TIME_UP_QUERY_GATE_TEXT : TIME_UP_GATE_TEXT
       }
-      if (interruptKind === 'change') {
-        return gateMode === 'strict' ? STRICT_INTERRUPT_GATE_TEXT : INTERRUPT_GATE_TEXT
-      }
-      return gateMode === 'strict' ? RESTATE_GATE_TEXT : READONLY_WRITE_GATE_TEXT
     }
   }
+  if (options.progressReportEnabled !== true) return undefined
+  const nudges = typeof options.nudges === 'number' ? options.nudges : state.progress?.nudges
   return progressGateReason(state, nudges)
 }
 
@@ -410,16 +401,39 @@ function validateProgress(value) {
   }
 }
 
+/**
+ * 兼容旧会话状态（旧版 mode: off|standard|deep、running.wanted、readonly 预算字段等）：
+ * 只要旧模式不是 off 就迁移为开启；时间上限缺省为 2 分钟；其余废弃字段忽略。
+ */
 function validateState(value) {
-  if (!isRecord(value) || typeof value.active !== 'boolean') {
-    throw new TypeError('expert projection: state must contain a boolean active field')
-  }
+  if (!isRecord(value)) throw new TypeError('expert projection: state must be an object')
   if (typeof value.pendingRestatement !== 'boolean') {
     throw new TypeError('expert projection: state must contain a boolean pendingRestatement field')
   }
-  const running = value.running
-  if (running !== null && !(isRecord(running) && typeof running.commandId === 'string' && typeof running.wanted === 'boolean')) {
-    throw new TypeError('expert projection: running must be null or { commandId: string, wanted: boolean }')
+  let active
+  if (typeof value.active === 'boolean') active = value.active
+  else if (typeof value.mode === 'string') active = value.mode !== 'off'
+  else active = false
+  const timeLimitSeconds = isValidTimeLimit(value.timeLimitSeconds)
+    ? value.timeLimitSeconds
+    : normalizeTimeLimit(value.timeLimitSeconds, DEFAULT_TIME_LIMIT_SECONDS)
+  const turnStartedAt = typeof value.turnStartedAt === 'number' && Number.isFinite(value.turnStartedAt) && value.turnStartedAt > 0
+    ? value.turnStartedAt
+    : null
+  let running = null
+  if (value.running !== null && value.running !== undefined) {
+    const candidate = value.running
+    if (!isRecord(candidate) || typeof candidate.commandId !== 'string') {
+      throw new TypeError('expert projection: running must be null or { commandId: string, wantedActive: boolean, wantedLimitSeconds: number|null, wantedVisualAid: boolean|null }')
+    }
+    let wantedActive
+    if (typeof candidate.wantedActive === 'boolean') wantedActive = candidate.wantedActive
+    else if (typeof candidate.wanted === 'boolean') wantedActive = candidate.wanted
+    else if (typeof candidate.wanted === 'string') wantedActive = candidate.wanted !== 'off'
+    else wantedActive = active
+    const wantedLimitSeconds = isValidTimeLimit(candidate.wantedLimitSeconds) ? candidate.wantedLimitSeconds : null
+    const wantedVisualAid = typeof candidate.wantedVisualAid === 'boolean' ? candidate.wantedVisualAid : null
+    running = { commandId: candidate.commandId, wantedActive, wantedLimitSeconds, wantedVisualAid }
   }
   if (typeof value.hasHuman !== 'boolean' || typeof value.interrupted !== 'boolean') {
     throw new TypeError('expert projection: state must contain boolean hasHuman and interrupted fields')
@@ -429,22 +443,19 @@ function validateState(value) {
   if (typeof value.queryOnly !== 'boolean') {
     throw new TypeError('expert projection: state must contain a boolean queryOnly field')
   }
-  const researchRequested = value.researchRequested === true
-  const budgetUsed = typeof value.budgetUsed === 'number' && Number.isInteger(value.budgetUsed) && value.budgetUsed >= 0 ? value.budgetUsed : 0
-  const budgetStartedAt = typeof value.budgetStartedAt === 'number' && Number.isFinite(value.budgetStartedAt) && value.budgetStartedAt > 0 ? value.budgetStartedAt : null
   return {
-    active: value.active,
+    active,
+    timeLimitSeconds,
+    visualAid: value.visualAid === true,
+    turnStartedAt,
     pendingRestatement: value.pendingRestatement,
     restated: value.restated === true,
-    running: running === null ? null : { commandId: running.commandId, wanted: running.wanted },
+    running,
     hasHuman: value.hasHuman,
     interrupted: value.interrupted,
     interruptKind,
     queryOnly: value.queryOnly,
     gateId,
-    researchRequested,
-    budgetUsed,
-    budgetStartedAt,
     progress: validateProgress(value.progress),
   }
 }
@@ -465,21 +476,24 @@ function validateView(value) {
   if (typeof value.queryOnly !== 'boolean') {
     throw new TypeError('expert projection view must contain boolean queryOnly field')
   }
-  let budget = null
-  if (isRecord(value.budget)) {
-    const kind = value.budget.kind
-    const used = value.budget.used
-    const maxCalls = value.budget.maxCalls
-    const startedAt = value.budget.startedAt
-    const maxSeconds = value.budget.maxSeconds
+  if (!isValidTimeLimit(value.timeLimitSeconds)) {
+    throw new TypeError('expert projection view timeLimitSeconds must be an integer between 10 and 600')
+  }
+  if (typeof value.visualAid !== 'boolean' || typeof value.progressReportEnabled !== 'boolean') {
+    throw new TypeError('expert projection view must contain boolean visualAid and progressReportEnabled fields')
+  }
+  let timer = null
+  if (isRecord(value.timer)) {
+    const limitSeconds = value.timer.limitSeconds
+    const startedAt = value.timer.startedAt
+    const remainingSeconds = value.timer.remainingSeconds
     if (
-      ['readonly', 'query', 'deep'].includes(kind)
-      && typeof used === 'number' && Number.isInteger(used) && used >= 0
-      && typeof maxCalls === 'number' && Number.isInteger(maxCalls) && maxCalls >= 1
-      && (startedAt === null || (typeof startedAt === 'number' && Number.isFinite(startedAt) && startedAt > 0))
-      && typeof maxSeconds === 'number' && Number.isInteger(maxSeconds) && maxSeconds >= 1
+      isValidTimeLimit(limitSeconds)
+      && typeof startedAt === 'number' && Number.isFinite(startedAt) && startedAt > 0
+      && typeof remainingSeconds === 'number' && Number.isInteger(remainingSeconds) && remainingSeconds >= 0
+      && typeof value.timer.expired === 'boolean'
     ) {
-      budget = { kind, used, maxCalls, startedAt, maxSeconds }
+      timer = { limitSeconds, startedAt, remainingSeconds, expired: value.timer.expired }
     }
   }
   return {
@@ -492,13 +506,11 @@ function validateView(value) {
     step: value.step,
     tools: [...value.tools],
     progress: value.progress,
-    budget,
+    timeLimitSeconds: value.timeLimitSeconds,
+    visualAid: value.visualAid,
+    progressReportEnabled: value.progressReportEnabled,
+    timer,
   }
-}
-
-function wantedFromArgs(args) {
-  const arg = typeof args === 'string' ? args.trim().toLowerCase() : ''
-  return arg !== 'off'
 }
 
 function deepFreeze(value) {
@@ -520,118 +532,40 @@ function makeUserMessage(rawInput, attachments) {
   })
 }
 
-function stripWrappingQuotes(value) {
-  let text = typeof value === 'string' ? value.trim() : ''
-  if (text.length >= 2) {
-    const first = text[0]
-    const last = text[text.length - 1]
-    if ((first === '"' && last === '"') || (first === "'" && last === "'")) text = text.slice(1, -1).trim()
-  }
-  return text
-}
-
-// 存给用户看的路径：去掉首尾空白和成对引号，去掉末尾分隔符（保留盘符根目录）。
-function workspaceDisplayPath(value) {
-  let text = stripWrappingQuotes(value)
-  if (text === '') return ''
-  if (text.length > 1 && /[\\/]$/.test(text) && !/^[a-zA-Z]:[\\/]$/.test(text)) text = text.replace(/[\\/]+$/, '')
-  return text
-}
-
-// 比较用的规范化路径：统一斜杠方向、去掉重复和末尾斜杠、盘符小写；Windows 路径再整体小写。
-function workspaceKey(value) {
-  let text = stripWrappingQuotes(value).replace(/\\/g, '/')
-  if (text === '') return ''
-  const unc = text.startsWith('//')
-  text = text.replace(/\/+/g, '/')
-  if (unc) text = '/' + text
-  if (text.length > 1 && text.endsWith('/') && !/^[a-zA-Z]:\/$/.test(text)) text = text.replace(/\/+$/, '')
-  if (/^[a-zA-Z]:/.test(text)) text = text[0].toLowerCase() + text.slice(1)
-  return /^[a-zA-Z]:\//.test(text) || text.startsWith('//') ? text.toLowerCase() : text
-}
-
-function normalizeWorkspaces(value) {
-  if (!Array.isArray(value)) return []
-  const result = []
-  const seen = new Set()
-  for (const item of value) {
-    if (typeof item !== 'string') continue
-    const display = workspaceDisplayPath(item)
-    if (display === '' || display.includes('\0') || display.length > WORKSPACE_PATH_MAX_CHARS) continue
-    const key = workspaceKey(display)
-    if (key === '' || seen.has(key)) continue
-    seen.add(key)
-    result.push(display)
-    if (result.length >= WORKSPACE_LIST_MAX_ITEMS) break
-  }
-  return result
-}
-
-function isWorkspaceDefaultOn(cwd, workspaces) {
-  const key = workspaceKey(cwd)
-  if (key === '') return false
-  return normalizeWorkspaces(workspaces).some((item) => workspaceKey(item) === key)
-}
-
-function defaultOnForHeader(config, header) {
-  if (config?.defaultOnNewSession === true) return true
-  const cwd = typeof header?.cwd === 'string' ? header.cwd : (typeof header?.workingDirectory === 'string' ? header.workingDirectory : '')
-  return isWorkspaceDefaultOn(cwd, config?.defaultOnWorkspaces)
-}
-
 function normalizeConfig(raw) {
   const base = isRecord(raw) ? raw : {}
   return {
-    showInputButton: base.showInputButton !== false,
     defaultOnNewSession: base.defaultOnNewSession === true,
-    defaultOnWorkspaces: normalizeWorkspaces(base.defaultOnWorkspaces),
-    restatementGate: normalizeGateMode(base.restatementGate),
-    readonlyMaxCalls: normalizeInteger(base.readonlyMaxCalls, DEFAULT_READONLY_MAX_CALLS, 1, MAX_READONLY_CALLS),
-    readonlyMaxSeconds: normalizeInteger(base.readonlyMaxSeconds, DEFAULT_READONLY_MAX_SECONDS, MIN_READONLY_SECONDS, MAX_READONLY_SECONDS),
-    queryMaxCalls: normalizeInteger(base.queryMaxCalls, DEFAULT_QUERY_MAX_CALLS, 1, MAX_READONLY_CALLS),
-    queryMaxSeconds: normalizeInteger(base.queryMaxSeconds, DEFAULT_QUERY_MAX_SECONDS, MIN_READONLY_SECONDS, MAX_READONLY_SECONDS),
-    deepResearch: base.deepResearch === true,
-    deepResearchMaxCalls: normalizeInteger(base.deepResearchMaxCalls, DEFAULT_DEEP_MAX_CALLS, 1, MAX_READONLY_CALLS),
-    deepResearchMaxSeconds: normalizeInteger(base.deepResearchMaxSeconds, DEFAULT_DEEP_MAX_SECONDS, MIN_READONLY_SECONDS, MAX_READONLY_SECONDS),
+    progressReportEnabled: base.progressReportEnabled === true,
   }
 }
 
 function publicConfig(config) {
   return {
     defaultOnNewSession: config.defaultOnNewSession === true,
-    defaultOnWorkspaces: normalizeWorkspaces(config.defaultOnWorkspaces),
-    showInputButton: config.showInputButton !== false,
-    restatementGate: config.restatementGate,
-    readonlyMaxCalls: config.readonlyMaxCalls,
-    readonlyMaxSeconds: config.readonlyMaxSeconds,
-    queryMaxCalls: config.queryMaxCalls,
-    queryMaxSeconds: config.queryMaxSeconds,
-    deepResearch: config.deepResearch === true,
-    deepResearchMaxCalls: config.deepResearchMaxCalls,
-    deepResearchMaxSeconds: config.deepResearchMaxSeconds,
+    progressReportEnabled: config.progressReportEnabled === true,
     version: PLUGIN_VERSION,
   }
 }
 
-function normalizeGateMode(value) {
-  return typeof value === 'string' && GATE_MODES.includes(value) ? value : DEFAULT_GATE_MODE
-}
-
-function normalizeInteger(value, fallback, min, max) {
-  const number = Number(value)
-  if (!Number.isFinite(number)) return fallback
-  return Math.min(max, Math.max(min, Math.round(number)))
+function validConfigRequest(body) {
+  return isRecord(body)
+    && typeof body.defaultOnNewSession === 'boolean'
+    && (body.progressReportEnabled === undefined || typeof body.progressReportEnabled === 'boolean')
 }
 
 function createExpertProjection(options = {}) {
-  const liveConfig = () => options.configRef?.value ?? DEFAULT_GATE_CONFIG
-  const budgetScene = (state) => budgetFor(state, liveConfig())
+  const liveConfig = () => options.configRef?.value ?? { defaultOnNewSession: false, progressReportEnabled: false }
+  const clock = () => (typeof options.now === 'function' ? options.now() : Date.now())
   return {
     key: PROJECTION_KEY,
-    stateVersion: 4,
+    stateVersion: 5,
     stateSchema: { parse: validateState },
-    init: (header) => ({
-      active: defaultOnForHeader(liveConfig(), header),
+    init: () => ({
+      active: liveConfig().defaultOnNewSession === true,
+      timeLimitSeconds: DEFAULT_TIME_LIMIT_SECONDS,
+      visualAid: false,
+      turnStartedAt: null,
       pendingRestatement: false,
       restated: false,
       running: null,
@@ -640,9 +574,6 @@ function createExpertProjection(options = {}) {
       interruptKind: 'none',
       queryOnly: false,
       gateId: 0,
-      researchRequested: false,
-      budgetUsed: 0,
-      budgetStartedAt: null,
       progress: initialProgress(),
     }),
     apply: (state, event) => {
@@ -677,7 +608,14 @@ function createExpertProjection(options = {}) {
           interruptKind = 'status'
           interrupted = busy
         } else if (kind === 'question') {
-          queryOnly = true
+          // 任务执行中途、带着改动线索的提问，按“疑似需求”处理：先停下盘点再合并复述，而不是当普通查询放行。
+          if (busy && state.active && CHANGE_CUE.test(rawText)) {
+            pendingRestatement = true
+            interruptKind = 'change'
+            interrupted = true
+          } else {
+            queryOnly = true
+          }
         } else {
           pendingRestatement = true
           interruptKind = busy ? 'change' : 'none'
@@ -685,6 +623,7 @@ function createExpertProjection(options = {}) {
         }
         return {
           ...state,
+          turnStartedAt: clock(),
           hasHuman: true,
           pendingRestatement,
           restated,
@@ -692,9 +631,6 @@ function createExpertProjection(options = {}) {
           queryOnly,
           interrupted,
           gateId: state.gateId + 1,
-          researchRequested: (kind === 'change' || kind === 'question') && DEEP_RESEARCH_CUE.test(rawText),
-          budgetUsed: 0,
-          budgetStartedAt: null,
         }
       }
       if (event.type === 'turn/start') {
@@ -706,9 +642,13 @@ function createExpertProjection(options = {}) {
       }
       if (event.type === 'turn/end') {
         const progress = state.progress
-        if (progress.turn === null && progress.pendingTools.length === 0) return state
+        const turnStartedAt = state.turnStartedAt === null && progress.turn === null && progress.pendingTools.length === 0
+          ? state.turnStartedAt
+          : null
+        if (progress.turn === null && progress.pendingTools.length === 0 && state.turnStartedAt === null) return state
         return {
           ...state,
+          turnStartedAt,
           progress: {
             ...progress,
             turn: null,
@@ -781,18 +721,9 @@ function createExpertProjection(options = {}) {
         const data = event.data ?? {}
         const id = typeof data.callId === 'string' && data.callId !== '' ? data.callId : `call-${progress.step}-${progress.pendingTools.length}`
         const name = typeof data.name === 'string' && data.name !== '' ? data.name : 'tool'
-        let budgetUsed = state.budgetUsed ?? 0
-        let budgetStartedAt = state.budgetStartedAt ?? null
-        const limits = budgetScene(state)
-        if (limits !== null && isReadonlyToolName(name) && budgetUsed < limits.calls) {
-          budgetUsed += 1
-          if (budgetStartedAt === null) budgetStartedAt = Date.now()
-        }
         return {
           ...state,
           restated: false,
-          budgetUsed,
-          budgetStartedAt,
           progress: {
             ...progress,
             hadOutput: true,
@@ -828,43 +759,65 @@ function createExpertProjection(options = {}) {
         return { ...state, progress: { ...progress, pendingTools } }
       }
       if (event.type === 'command/run' && event.data.name === COMMAND_NAME) {
-        const wanted = wantedFromArgs(event.data.args)
-        if (wanted === null) return state
+        const parsed = parseCommandInput(event.data.args)
+        const wantedActive = parsed.kind === 'off' ? false : parsed.kind === 'on' || parsed.kind === 'request' ? true : state.active
+        const wantedLimitSeconds = parsed.kind === 'limit' ? parsed.seconds : null
+        const wantedVisualAid = parsed.kind === 'visual-on' ? true : parsed.kind === 'visual-off' ? false : null
         return {
           ...state,
-          running: { commandId: event.data.commandId, wanted },
+          running: { commandId: event.data.commandId, wantedActive, wantedLimitSeconds, wantedVisualAid },
         }
       }
       if (event.type === 'command/done' && state.running !== null && event.data.commandId === state.running.commandId) {
-        const active = event.data.kind === 'success' ? state.running.wanted : state.active
-        return { ...state, active, running: null }
+        if (event.data.kind !== 'success') return { ...state, running: null }
+        const wasActive = state.active
+        const nextActive = state.running.wantedActive
+        const nextLimitSeconds = state.running.wantedLimitSeconds ?? state.timeLimitSeconds
+        const nextVisualAid = state.running.wantedVisualAid ?? state.visualAid
+        // 从关闭切到开启时，从此刻起给本轮剩余对齐时间重新计时；调上限则沿用本轮起点。
+        const turnStartedAt = nextActive && !wasActive ? clock() : state.turnStartedAt
+        return {
+          ...state,
+          active: nextActive,
+          timeLimitSeconds: nextLimitSeconds,
+          visualAid: nextVisualAid,
+          turnStartedAt,
+          running: null,
+        }
       }
       return state
     },
     wire: {
       viewSchema: { parse: validateView },
       view: (state) => {
-        const limits = budgetScene(state)
-        const budget = limits === null
-          ? null
-          : {
-              kind: limits.kind,
-              used: state.budgetUsed ?? 0,
-              maxCalls: limits.calls,
-              startedAt: state.budgetStartedAt ?? null,
-              maxSeconds: limits.seconds,
-            }
+        const timer = timerFor(state, clock())
+        const config = liveConfig()
+        const progressReportEnabled = config.progressReportEnabled === true
         return {
           active: state.active,
-          pending: state.running !== null && state.running.wanted !== state.active,
+          pending: state.running !== null && (
+            state.running.wantedActive !== state.active
+            || (state.running.wantedLimitSeconds !== null && state.running.wantedLimitSeconds !== state.timeLimitSeconds)
+            || (state.running.wantedVisualAid !== null && state.running.wantedVisualAid !== state.visualAid)
+          ),
           restating: state.active && state.pendingRestatement,
           interrupted: state.active && state.interrupted,
           busy: state.progress.turn !== null,
           queryOnly: state.active && state.queryOnly,
           step: state.progress.step,
           tools: state.progress.pendingTools.map((item) => item.name),
-          progress: state.progress.lastText,
-          budget,
+          progress: progressReportEnabled ? state.progress.lastText : null,
+          timeLimitSeconds: state.timeLimitSeconds,
+          visualAid: state.visualAid,
+          progressReportEnabled,
+          timer: timer === null
+            ? null
+            : {
+                limitSeconds: timer.limitSeconds,
+                startedAt: timer.startedAt,
+                remainingSeconds: timer.remainingSeconds,
+                expired: timer.expired,
+              },
         }
       },
     },
@@ -925,7 +878,7 @@ function buildProjectContext(cwd) {
     parts.push(`--- 工作区根目录条目（共 ${visible.length} 项）---\n${shown.join('  ')}${more > 0 ? `\n…还有 ${more} 项` : ''}`)
   }
   if (parts.length === 0) return ''
-  return `当前工作区（${dir}）的项目约定和介绍（专家模式自动读取，只读；已附在下方，复述需求时直接参考，不必重复读取这些文件）：\n\n${parts.join('\n\n')}`
+  return `当前工作区（${dir}）的项目约定和介绍（需求对齐模式自动读取，只读；已附在下方，复述需求时直接参考，不必重复读取这些文件）：\n\n${parts.join('\n\n')}`
 }
 
 function readService(context, key) {
@@ -1030,49 +983,15 @@ async function saveConfig(pluginCtx, scoped, wanted) {
   }
 
   let nextConfig
-  await editor.edit(entry, (current) => {
-    const base = isRecord(current) ? { ...current } : {}
-    // 旧版本的时间段配置已经废弃，保存时顺手清掉。
-    delete base.defaultOnPeriods
-    const defaultOnNewSession = wanted.defaultOnNewSession === true
-    // 默认打开时工作区名单不允许编辑，保留原有名单；默认不打开时才写入新名单。
-    const defaultOnWorkspaces = defaultOnNewSession
-      ? normalizeWorkspaces(base.defaultOnWorkspaces)
-      : normalizeWorkspaces(wanted.defaultOnWorkspaces)
+  await editor.edit(entry, () => {
+    // 设置页只保留两个开关：新对话默认开启需求对齐模式、边做边汇报；旧版本配置项一并清掉。
     nextConfig = {
-      ...base,
-      showInputButton: wanted.showInputButton,
-      defaultOnNewSession,
-      defaultOnWorkspaces,
-      restatementGate: wanted.restatementGate,
-      readonlyMaxCalls: wanted.readonlyMaxCalls,
-      readonlyMaxSeconds: wanted.readonlyMaxSeconds,
-      queryMaxCalls: wanted.queryMaxCalls,
-      queryMaxSeconds: wanted.queryMaxSeconds,
-      deepResearch: wanted.deepResearch,
-      deepResearchMaxCalls: wanted.deepResearchMaxCalls,
-      deepResearchMaxSeconds: wanted.deepResearchMaxSeconds,
+      defaultOnNewSession: wanted.defaultOnNewSession === true,
+      progressReportEnabled: wanted.progressReportEnabled === true,
     }
     return nextConfig
   })
   return normalizeConfig(nextConfig)
-}
-
-function validConfigRequest(body) {
-  if (!isRecord(body)) return false
-  if (typeof body.defaultOnNewSession !== 'boolean' || typeof body.showInputButton !== 'boolean') return false
-  if (!Array.isArray(body.defaultOnWorkspaces) || body.defaultOnWorkspaces.length > WORKSPACE_LIST_MAX_ITEMS) return false
-  if (!body.defaultOnWorkspaces.every((item) => typeof item === 'string' && item.trim() !== '' && !item.includes('\0') && item.length <= WORKSPACE_PATH_MAX_CHARS)) return false
-  if (typeof body.restatementGate !== 'string' || !GATE_MODES.includes(body.restatementGate)) return false
-  if (typeof body.deepResearch !== 'boolean') return false
-  const validInteger = (value, min, max) => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
-  if (!validInteger(body.readonlyMaxCalls, 1, MAX_READONLY_CALLS)) return false
-  if (!validInteger(body.readonlyMaxSeconds, MIN_READONLY_SECONDS, MAX_READONLY_SECONDS)) return false
-  if (!validInteger(body.queryMaxCalls, 1, MAX_READONLY_CALLS)) return false
-  if (!validInteger(body.queryMaxSeconds, MIN_READONLY_SECONDS, MAX_READONLY_SECONDS)) return false
-  if (!validInteger(body.deepResearchMaxCalls, 1, MAX_READONLY_CALLS)) return false
-  if (!validInteger(body.deepResearchMaxSeconds, MIN_READONLY_SECONDS, MAX_READONLY_SECONDS)) return false
-  return true
 }
 
 function makeConfigRoute(pluginCtx, scoped, configRef) {
@@ -1126,16 +1045,7 @@ function makeConfigRoute(pluginCtx, scoped, configRef) {
       try {
         const saved = await saveConfig(pluginCtx, scoped, {
           defaultOnNewSession: body.defaultOnNewSession,
-          defaultOnWorkspaces: body.defaultOnWorkspaces,
-          showInputButton: body.showInputButton,
-          restatementGate: normalizeGateMode(body.restatementGate),
-          readonlyMaxCalls: body.readonlyMaxCalls,
-          readonlyMaxSeconds: body.readonlyMaxSeconds,
-          queryMaxCalls: body.queryMaxCalls,
-          queryMaxSeconds: body.queryMaxSeconds,
-          deepResearch: body.deepResearch,
-          deepResearchMaxCalls: body.deepResearchMaxCalls,
-          deepResearchMaxSeconds: body.deepResearchMaxSeconds,
+          progressReportEnabled: body.progressReportEnabled === true,
         })
         configRef.value = saved
         writeJson(res, 200, { ok: true, value: publicConfig(saved) })
@@ -1145,71 +1055,6 @@ function makeConfigRoute(pluginCtx, scoped, configRef) {
           ok: false,
           error: { code, message: error instanceof Error ? error.message : String(error) },
         })
-      }
-    },
-  }
-}
-
-// 只列出 DSH 工作区注册表里仍然存在的（没被删除的）工作区，名称沿用左栏的 title。
-function listKnownWorkspaces(registry) {
-  if (registry === undefined || registry === null || typeof registry.list !== 'function') return []
-  let entities
-  try {
-    entities = registry.list()
-  } catch {
-    return []
-  }
-  if (!Array.isArray(entities)) return []
-  const seen = new Set()
-  const workspaces = []
-  for (const workspace of entities) {
-    if (!isRecord(workspace)) continue
-    const rawPath = typeof workspace.path === 'string' ? workspace.path.trim() : ''
-    if (rawPath === '') continue
-    const key = workspaceKey(rawPath)
-    if (key === '' || seen.has(key)) continue
-    seen.add(key)
-    const title = typeof workspace.title === 'string' ? workspace.title.trim() : ''
-    const path = workspaceDisplayPath(rawPath)
-    workspaces.push({ path, name: title || basename(path) || path })
-  }
-  return workspaces
-}
-
-function makeWorkspacesRoute(pluginCtx, scoped) {
-  const fence = hostTrustFence(
-    () => readService(scoped, 'connection') ?? readService(pluginCtx, 'connection'),
-  )
-  return {
-    kind: 'prefix',
-    path: WORKSPACES_PATH,
-    handler: async (req, res) => {
-      const rejection = fence(req)
-      if (rejection !== undefined) {
-        writeJson(res, rejection, { ok: false, error: { code: 'untrusted', message: 'request rejected by host trust fence' } })
-        return
-      }
-      let path
-      try {
-        path = new URL(req.url ?? '/', 'http://dsh.internal').pathname.replace(/\/+$/, '')
-      } catch {
-        writeJson(res, 400, { ok: false, error: { code: 'bad-request', message: '请求地址无效。' } })
-        return
-      }
-      if (path !== WORKSPACES_PATH && path !== '/workspaces' && path !== '') {
-        writeJson(res, 404, { ok: false, error: { code: 'not-found', message: '找不到这个接口。' } })
-        return
-      }
-      if (String(req.method ?? 'GET').toUpperCase() !== 'GET') {
-        writeJson(res, 405, { ok: false, error: { code: 'method-not-allowed', message: '只支持读取工作区列表。' } })
-        return
-      }
-      try {
-        const registry = readService(pluginCtx, 'workspaceRegistry') ?? readService(scoped, 'workspaceRegistry')
-        const workspaces = listKnownWorkspaces(registry)
-        writeJson(res, 200, { ok: true, value: { workspaces } })
-      } catch {
-        writeJson(res, 200, { ok: true, value: { workspaces: [] } })
       }
     },
   }
@@ -1269,69 +1114,78 @@ export async function apply(ctx, rawConfig) {
     return text
   }
 
-  const readonlyBudgets = new WeakMap()
-  const fallbackBudgets = new Map()
-  const budgetOf = (agent, gateId) => {
-    const key = isRecord(agent.session) ? agent.session : agent
-    const weak = key !== null && typeof key === 'object'
-    const mapKey = weak ? key : String(agent.id ?? agent.session ?? 'unknown')
-    const store = weak ? readonlyBudgets : fallbackBudgets
-    let record = store.get(mapKey)
-    if (record === undefined || record.gateId !== gateId) {
-      record = { gateId, calls: 0, firstAt: null }
-      store.set(mapKey, record)
-    }
-    return record
+  const stateOfAgent = (agent) => {
+    const state = projection.stateOf(agent.session)
+    // 命令执行中先按目标开关生效，避免等待确认期间仍按旧开关拦截。
+    return state.running !== null ? { ...state, active: state.running.wantedActive } : state
   }
 
-  const expertStateOf = (agent) => {
-    const state = projection.stateOf(agent.session)
-    return {
-      active: state.running !== null ? state.running.wanted : state.active,
-      pendingRestatement: state.pendingRestatement,
-      interrupted: state.interrupted,
-      interruptKind: state.interruptKind,
-      queryOnly: state.queryOnly,
-      researchRequested: state.researchRequested === true,
-      gateId: state.gateId,
-      hasHuman: state.hasHuman,
-      progress: state.progress,
-    }
+  // 每一步开始前，把本轮剩余时间作为一条提示消息交给模型，让它自己留意还剩多少。
+  if (typeof ctx.on === 'function') {
+    ctx.on('agent/pre-step', async ({ agent }, next) => {
+      const decision = await next()
+      try {
+        if (decision?.kind === 'reject' || agent === undefined) return decision
+        const state = projection.stateOf(agent.session)
+        if (!state.active || !isAnalysisPhase(state)) return decision
+        const timer = timerFor(state, Date.now())
+        if (timer === null) return decision
+        const messages = Array.isArray(decision.messages) ? decision.messages : []
+        return { ...decision, messages: [...messages, makeTimerNotice(timer)] }
+      } catch {
+        return decision
+      }
+    }, { prepend: true })
   }
 
   ctx.systemPrompt.section({
     name: SECTION_NAME,
     order: ctx.systemPrompt.getSectionOrder('PLAN_POLICY') + 10,
-    retirement: '专家模式已关闭。之前的专家模式要求不再适用。',
+    retirement: '需求对齐模式已关闭。之前的需求对齐模式要求不再适用。',
     text: (context) => {
       if (context?.agent === undefined) return ''
       try {
-        return expertStateOf(context.agent).active ? POLICY_TEXT : ''
+        return stateOfAgent(context.agent).active ? POLICY_TEXT : ''
       } catch {
         return ''
       }
     },
   })
 
-  // 「边做边汇报」是全局要求：专家模式关着也照样生效，所以这一段不检查 active。
+  // 「画图说明」是独立开关：开不开需求对齐模式都能用。
   ctx.systemPrompt.section({
-    name: 'progress:policy',
-    order: ctx.systemPrompt.getSectionOrder('PLAN_POLICY') + 5,
-    retirement: '边做边汇报要求已随插件停用而撤下。',
+    name: VISUAL_AID_SECTION,
+    order: ctx.systemPrompt.getSectionOrder('PLAN_POLICY') + 8,
+    retirement: '「画图说明」已关闭。',
     text: (context) => {
       if (context?.agent === undefined) return ''
-      return PROGRESS_POLICY_TEXT
+      try {
+        return stateOfAgent(context.agent).visualAid ? VISUAL_AID_POLICY_TEXT : ''
+      } catch {
+        return ''
+      }
+    },
+  })
+
+  // 「边做边汇报」按需开：用户在设置页打开后才注入。
+  ctx.systemPrompt.section({
+    name: PROGRESS_SECTION,
+    order: ctx.systemPrompt.getSectionOrder('PLAN_POLICY') + 5,
+    retirement: '边做边汇报已关闭。',
+    text: (context) => {
+      if (context?.agent === undefined) return ''
+      return configRef.value.progressReportEnabled === true ? PROGRESS_POLICY_TEXT : ''
     },
   })
 
   ctx.systemPrompt.section({
     name: PROJECT_CONTEXT_SECTION,
     order: ctx.systemPrompt.getSectionOrder('PLAN_POLICY') + 12,
-    retirement: '专家模式已关闭，工作区项目资料不再自动注入。',
+    retirement: '需求对齐模式已关闭，工作区项目资料不再自动注入。',
     text: (context) => {
       if (context?.agent === undefined) return ''
       try {
-        if (!expertStateOf(context.agent).active) return ''
+        if (!stateOfAgent(context.agent).active) return ''
         return projectContextFor(context.agent)
       } catch {
         return ''
@@ -1340,35 +1194,17 @@ export async function apply(ctx, rawConfig) {
   })
 
   // 硬门禁：
-  // 1) 专家模式开启时：新需求必须先整体复述、等来用户的纯确认，才允许调用工具；执行中被新消息打断时，提示先停手处理新消息；
-  // 2) 连续多步只调工具不汇报进度时（不管专家模式开没开），拦住一次，要求先用一句话报进度再继续。
+  // 1) 需求对齐模式：调研分析阶段到时间上限后拦住所有工具调用；用户叫停/问进展时不让调工具；
+  //   不再按工具类型限制、也不再限制调用次数。
+  // 2) 开了「边做边汇报」时，连续多步只调工具不汇报进度，拦住一次，要求先用一句话报进度再继续。
   ctx.inject(['tools'], (toolCtx) => {
     toolCtx.effect(() => toolCtx.tools.guard((execution) => {
       if (execution?.agent === undefined) return undefined
       try {
-        const state = expertStateOf(execution.agent)
-        const toolName = typeof execution.name === 'string' ? execution.name : execution.definition?.name
-        const definition = execution.definition ?? execution
-        const liveConfig = configRef.value
-        const readonly = isReadonlyToolName(toolName, definition)
-        const limits = budgetFor(state, liveConfig)
-        const budgeted = state.active && readonly && limits !== null
-        if (budgeted) {
-          const record = budgetOf(execution.agent, state.gateId)
-          const now = Date.now()
-          const exceeded = record.calls >= limits.calls
-            || (record.firstAt !== null && now - record.firstAt > limits.seconds * 1000)
-          if (exceeded) {
-            return guardReason(state, { config: liveConfig, toolName, definition, budget: 'exceeded' })
-          }
-          const reason = guardReason(state, { config: liveConfig, toolName, definition, budget: 'ok' })
-          if (reason === undefined) {
-            record.calls += 1
-            if (record.firstAt === null) record.firstAt = now
-          }
-          return reason
-        }
-        return guardReason(state, { config: liveConfig, toolName, definition })
+        return guardReason(stateOfAgent(execution.agent), {
+          now: Date.now(),
+          progressReportEnabled: configRef.value.progressReportEnabled === true,
+        })
       } catch {
         return undefined
       }
@@ -1378,9 +1214,9 @@ export async function apply(ctx, rawConfig) {
   ctx.inject(['commands'], (commandCtx) => {
     const commandDefinitions = [
       {
-        definitionId: 'dsh-plugin-expert-mode',
+        definitionId: 'dsh-plugin-align-first',
         name: COMMAND_NAME,
-        description: '开启或关闭专家模式（确认前可只读查看、先复述目标、挖掘需求、用专业词重写、往深处做、拿证据说话）',
+        description: '开关需求对齐模式、设置时间上限、开关画图说明；后面直接写需求则开启并发送',
       },
     ]
     for (const command of commandDefinitions) {
@@ -1388,23 +1224,41 @@ export async function apply(ctx, rawConfig) {
         definitionId: command.definitionId,
         name: command.name,
         description: command.description,
-        input: { hint: '[on|off|需求]', attachments: true },
+        input: { hint: '[on|off|limit 秒数|visual on|off|需求]', attachments: true },
         handler: ({ agent, rawInput, attachments }) => {
-          const arg = typeof rawInput === 'string' ? rawInput.trim().toLowerCase() : ''
-          if (arg === '' || arg === 'on') {
+          const parsed = parseCommandInput(rawInput)
+          if (parsed.kind === 'on') {
             return {
               kind: 'success',
-              text: '专家模式已开启。新会话会自动读取当前工作区的 AGENTS.md、CONTEXT.md、README.md 和根目录列表；收到新需求或改动后，可以先在预算内只读补充查看，再整体复述并等你确认；确认前不能改文件或执行命令（改需求默认最多只读 4 次、20 秒，纯查询 15 次、120 秒，深度调研可在设置里开启并调预算）；只回复确认词才直接执行。只是提问或查现状时会直接只读查看并回答；你中途发消息可以叫停、改需求或问进展；之后会挖掘没说出口的需求、用专业语言重写、往深处做，并给可检验的证据。边做边汇报是全局要求，开不开专家模式都会照做。输入 /expert off 可关闭。',
+              text: '需求对齐模式已开启。',
             }
           }
-          if (arg === 'off') {
-            return { kind: 'success', text: '专家模式已关闭；边做边汇报仍全局生效。' }
+          if (parsed.kind === 'off') {
+            return { kind: 'success', text: '需求对齐模式已关闭。' }
+          }
+          if (parsed.kind === 'limit') {
+            return {
+              kind: 'success',
+              text: `时间上限已设为 ${formatDuration(parsed.seconds)}。`,
+            }
+          }
+          if (parsed.kind === 'limit-invalid') {
+            return {
+              kind: 'error',
+              text: '请填 10～600 秒，例如 /expert limit 120 或 /expert 2分钟。',
+            }
+          }
+          if (parsed.kind === 'visual-on') {
+            return { kind: 'success', text: '画图说明已开启。' }
+          }
+          if (parsed.kind === 'visual-off') {
+            return { kind: 'success', text: '画图说明已关闭。' }
           }
           if (typeof agent?.steer !== 'function') {
-            return { kind: 'error', text: `当前会话不能直接发送消息，请先用 /${command.name} 开启专家模式，再发送需求。` }
+            return { kind: 'error', text: `当前会话不能直接发送消息，请先用 /${command.name} 开启需求对齐模式，再发送需求。` }
           }
           agent.steer(makeUserMessage(rawInput, attachments))
-          return { kind: 'success', text: '专家模式已开启，已把后面的文字作为新需求交给 AI。' }
+          return { kind: 'success', text: '需求对齐模式已开启，已把你的需求交给 AI。' }
         },
       })
     }
@@ -1414,10 +1268,7 @@ export async function apply(ctx, rawConfig) {
     const mount = (scoped) => {
       const webServer = readService(scoped, 'webServer')
       if (webServer === undefined || typeof webServer.register !== 'function') return undefined
-      const routes = [
-        makeConfigRoute(ctx, scoped, configRef),
-        makeWorkspacesRoute(ctx, scoped),
-      ]
+      const routes = [makeConfigRoute(ctx, scoped, configRef)]
       const disposers = routes.map((route) => webServer.register(route))
       return () => {
         for (const dispose of disposers) {
@@ -1435,43 +1286,45 @@ export async function apply(ctx, rawConfig) {
     } catch {
       return undefined
     }
-  }, 'dsh-plugin-expert-mode: config page route')
+  }, 'dsh-plugin-align-first: config page route')
 }
 
 export const __test = {
-  listKnownWorkspaces,
   isPureConfirmation,
   classifyUserMessage,
-  isReadonlyToolName,
   buildProjectContext,
-  budgetFor,
-  budgetForLimits,
+  progressGateReason,
   normalizeConfig,
   publicConfig,
   validConfigRequest,
-  normalizeWorkspaces,
-  workspaceKey,
-  isWorkspaceDefaultOn,
-  defaultOnForHeader,
   validateState,
   validateView,
   createExpertProjection,
   guardReason,
-  wantedFromArgs,
+  parseCommandInput,
+  parseTimeLimitToken,
+  normalizeTimeLimit,
+  isValidTimeLimit,
+  formatDuration,
+  isAnalysisPhase,
+  timerFor,
+  buildTimerNotice,
+  makeTimerNotice,
   makeUserMessage,
   initialProgress,
   POLICY_TEXT,
   PROGRESS_POLICY_TEXT,
-  RESTATE_GATE_TEXT,
-  READONLY_WRITE_GATE_TEXT,
-  INTERRUPT_GATE_TEXT,
-  STRICT_INTERRUPT_GATE_TEXT,
+  VISUAL_AID_POLICY_TEXT,
   STOP_GATE_TEXT,
   STATUS_GATE_TEXT,
-  QUERY_GATE_TEXT,
+  TIME_UP_GATE_TEXT,
+  TIME_UP_QUERY_GATE_TEXT,
   QUERY_MARK,
   PROGRESS_GATE_TEXT,
   PROGRESS_DENIAL_MARK,
   SILENT_STEPS_BEFORE_NUDGE,
   MAX_PROGRESS_NUDGES_PER_TURN,
+  DEFAULT_TIME_LIMIT_SECONDS,
+  MIN_TIME_LIMIT_SECONDS,
+  MAX_TIME_LIMIT_SECONDS,
 }

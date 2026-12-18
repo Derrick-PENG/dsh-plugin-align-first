@@ -1,83 +1,69 @@
-# Expert mode (dsh-plugin-expert-mode)
+# Requirements alignment (dsh-plugin-align-first)
 
-**English** | [简体中文](./README.md)
+[**简体中文**](./README.md) | English
 
-A per-conversation "Expert mode" switch for DeepSeek Harness. When it is on, the AI works like an expert: a new conversation automatically reads the project's conventions and introductions (AGENTS.md, CONTEXT.md, README.md and the top-level directory list); before your confirmation it may do a bounded read-only look at current state, then restate the full request and waits (new request or change: default at most 4 calls and 20 seconds; pure query: 15 calls and 120 seconds; optional deep research: 30 calls and 300 seconds); pure questions are answered after a read-only look. It reports progress in plain sentences while it works, stops to handle a new message that arrives mid-run, digs out needs you did not say out loud, and backs every claim with checkable evidence. Each conversation has its own switch. Reporting progress while working is global and stays on even when Expert mode is off.
-
-![Expert button in the message box](assets/screenshot-1.png)
+A session-level **Requirements alignment** switch for DeepSeek Harness: the AI first researches and aligns the request with you, and starts work only after your OK. Only **on / off**.
 
 ## What it does when on
 
-The system prompt gains eight rules:
+1. **Research and align first**: after a new request or change, the AI may use tools to read, search, inspect and analyze; tools serve only research and requirement alignment — no writing files, changing config, installing dependencies, committing, deploying, sending messages or running state-changing commands. There is no limit on tool type or count. Then it restates the goal, requirements, limits and acceptance criteria in plain words, adds brief term notes for jargon, and stops to wait for your OK.
+2. **A time limit for thinking only**: each turn is timed from your new message; default 2 minutes, adjustable from 10 seconds to 10 minutes. Before every step the system tells the AI the limit, elapsed and remaining seconds, and the AI keeps an eye on the time itself. When time is up, all tool calls are blocked and the AI must wrap up in text. Timeout only stops analysis — it never counts as your OK.
+3. **Execution only after a plain confirmation**: only when your message is purely a confirmation and the AI has already restated the request without calling another tool does execution begin. After your OK and before acting, the AI repeats the fully aligned requirements once more in full, then starts working directly without stopping again. The time limit does not block execution.
+4. **Pure questions are answered directly**: the AI may research with tools and answer directly, still timed. If the system prompt still asks for a restatement, the AI prefixes its reply with `【需求对齐模式·查询】`.
+5. **Interruptions**: a non-confirmation message arriving mid-execution stops the work. "Stop" gets a one-line acknowledgement and resumes only on "continue"; a new or changed requirement gets a list of work done so far, the merged remaining plan (kept / dropped / added), a full restatement, then a stop for confirmation; a progress question gets one status sentence. Interrupt turns research only and are timed too.
+6. New conversations automatically read the workspace's AGENTS.md, CONTEXT.md, README.md and root listing.
 
-1. A new conversation automatically reads the workspace's project conventions and introductions (AGENTS.md, CONTEXT.md, README.md and the top-level directory list); on any new request, change or addition, it only does a bounded read-only look for missing material, then restates the goal, requirements, constraints and acceptance criteria in full. If the restatement uses technical terms you may not understand, it adds a "Term notes" bullet list briefly explaining each term, then stops and waits for confirmation. Before confirmation, edits and commands are blocked (default mode).
-2. Only when your message is and is just a plain confirmation (such as "OK"), AND the AI has already produced the full restatement, may it proceed with the confirmed plan. Before the restatement, words like "continue" or "OK" do not lift the gate; anything else triggers a new full restatement first.
-3. When the request is unclear, offer 8–12 professional terms from that field, rewrite the request in professional language, and keep answers structured, concise and easy to read.
-4. No minimal fixes or patches: look at the root cause first, then give a structurally sound solution that actually solves the problem.
-5. Go deeper instead of wider: point out what a top expert would do but you did not ask — first-hand material to read, concrete methods, objective evidence — and tell you how to decide, where to get information and how to check the result.
-6. Evidence for every conclusion (data, sources, command output, files, reproducible steps), not just "done".
-7. "Report progress while working" is a global requirement and applies even when Expert mode is off (see the section below).
-8. A new message from you while it is working (not a plain confirmation) stops the current advance first, and is handled by its meaning: stop ("stop", "wait") → reply one sentence that it has stopped, and resume only after you say "continue"; change or addition → merge the previously confirmed parts and the change into a new full restatement, say which done parts are kept and which are discarded, then wait for confirmation; status question or other question → do a bounded read-only look and answer first, without editing. During stop or status, tool retries are blocked; pure questions allow read-only tools within the budget.
+## Button menu
 
-## Report progress while working (global, always on)
+Click the **需求对齐** button in the message box:
 
-Whether Expert mode is on or off, and in any repository, the AI reports progress while working: at the start, after an important step or batch of tool calls, on a notable finding, on a failure that needs a retry, when changing direction, or while waiting for you or an external result — write one plain sentence saying what is done, what was found and what is next. Not every tool call, but never several steps in silence. Reports are ordinary assistant text, with no extra tool calls and no spam.
+- **需求对齐模式**: on / off for this session.
+- **思考分析时间上限** (shown when on): a slider and a manual input for 10 s–10 min, default 2 min, saved per session; shows remaining time this turn and "时间到，收尾中" at the limit.
+- **画图说明** (off by default, per session): when on, the AI is asked to use diagrams, tables or small HTML examples when helpful, labelled as illustrative; without drawing tools it falls back to text diagrams, Markdown tables or code blocks. Before confirmation, visual aids are only for alignment and never a reason to change project files.
 
-If the model makes 3 silent tool steps in a row (no plain-text progress in between), the next tool call is held once (at most 2 times per turn) with a reminder to report progress first; after that it re-issues the tool call and continues. Subagent sessions without a direct user message are exempt. Under the message box there is a compact progress pill showing only a short summary (such as "Working · step 2" or "Waiting"); hover it or focus it with the keyboard to open a bubble with the full progress sentence, step number and tools. It stays visible when Expert mode is off.
+The limit starts on each new user message and covers research and restatement only; waiting and execution after your OK are not timed. The pill under the message box also shows remaining time.
 
-## Hard gates
+## Settings
 
-While Expert mode is on:
+Settings → 需求对齐模式 has only two switches, saved to the profile's `cordis.patch.yml`:
 
-- Before a new request or change is confirmed: the default mode allows read-only tools only (read files, list directories, search, view images), with a call and time budget (new request or change: default at most 4 calls and 20 seconds from the first read-only call; once used up it must restate first). Read-only detection checks a tool's read-only hints and blocks tools whose name or description carries write, delete or execute actions. Edits and commands are always blocked. Settings can switch to "block all tools" or "do not block tools".
-- Pure questions or status checks: it looks read-only and answers directly, default at most 15 calls and 120 seconds, without editing.
-- Deep research (off by default in Settings): only when you explicitly ask to "research first" or "investigate thoroughly" does that round get a deeper read-only budget of 30 calls and 300 seconds.
-- A plain confirmation (such as "OK", "yes", "go ahead") proceeds directly only after the AI has produced its restatement; before that, such words do not lift the gate and the restatement is still required; other messages are reclassified.
-- The compact pill under the message box shows only a short summary ("Stopping", "Lookup 1/4", "Waiting", ...); hover it or focus it with the keyboard to see the full wording ("stopping to handle your new message", the read-only lookup progress with used/max calls and seconds left, or "waiting for your confirmation").
+- **新对话默认开启需求对齐模式** (default off): applies to new conversations in all workspaces; existing sessions keep their own state.
+- **边做边汇报** (default off): when on, applies to all conversations whether or not the alignment mode is on. The AI reports progress in plain text at milestones: starting, finishing an important step or batch, a finding, a retry after failure, a direction change, or waiting on you/external results. After 3 tool-only steps it is blocked once (at most twice per turn) until it reports. Sub-agent sessions without direct user messages are exempt. A compact progress pill appears under the message box.
 
-Turning Expert mode off removes the expert rules such as restating and confirming; reporting progress while working is global and stays on.
+Old read-only time/limit, gate tiers and workspace-list settings are removed; old config fields are stripped on opening or saving.
 
 ## Usage
 
-- The "Expert" button left of the model selector toggles the mode for the current conversation.
-- Command: `/expert` or `/expert on` turns it on; `/expert off` turns it off; `/expert followed by your request` turns Expert mode on and sends the rest of the text to the AI as a new request for this turn.
-- Settings → Expert mode: shows the running version and current gate; settings are split into scenario cards: **General** (switch to turn Expert mode on by default for new conversations, the list of workspaces where new conversations default to Expert mode, show the input button), **Gate before confirmation** (block all tools / allow read-only lookup (recommended) / do not block tools), **New request or change** (read-only calls and time), **Pure query** (read-only calls and time), and **Deep research** (switch plus read-only calls and time). Each card has a color-highlighted compact note card under its title explaining why these settings exist in one or two short sentences. Click View details at the top right to open a dialog with What it does and How to turn it on and off. Settings changes save automatically.
-- Expert mode is off by default. Turning on "Expert mode on by default for new conversations" makes every new conversation in every workspace start with it on; the whole "Workspaces where new conversations start on by default" section (title, description, button, sub-cards) is muted, cannot be edited and has no effect. When that switch is off, the workspace list is editable and effective: new conversations opened in listed workspaces start with Expert mode on, and other workspaces start with it off. Clicking Add workspace opens a dialog listing workspaces not deleted from the DSH sidebar, with the same names as the sidebar, and multi-select checkboxes (you can also add a path manually in the dialog); deleted workspaces are no longer shown and are dropped when you save; only Save writes the list, while Cancel, closing the dialog or pressing Esc changes nothing; the selected workspaces are shown as one sub-card list, with each workspace name, path and Remove button on its own row, separated by divider lines. The list only affects new conversations, never open ones; you can still toggle Expert mode at any time with the Expert button or `/expert on` / `/expert off`. If toggling the button fails, the reason shows in its tooltip and you can click it again to retry.
+- Button: the **需求对齐** button left of the model selector; opens the menu above and shows on/off state and remaining time.
+- Commands:
+  - `/expert`, `/expert on`: enable;
+  - `/expert off`: disable;
+  - `/expert limit 120` or `/expert 120`: set this session's limit to 120 seconds; `/expert limit 2分钟` and `/expert limit 90秒` also work; range 10–600 seconds;
+  - `/expert visual on|off`: toggle visual aids;
+  - `/expert followed by a request`: enable the mode and send that text as the new request.
 
 ## Install
 
-- npm (recommended): add `dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add dsh-plugin-expert-mode`. A fresh release can take up to 24 hours to appear automatically; pin the version to get it now: `dsh plugin --profile <profile> add dsh-plugin-expert-mode@0.7.12`.
-- From source (needs git on this machine): enter `github:Derrick-PENG/dsh-plugin-expert-mode` in DSH → Plugins, or run `dsh plugin --profile <profile> add github:Derrick-PENG/dsh-plugin-expert-mode`.
-- Local folder: choose this directory in DSH → Plugins.
-- Or link it into a profile: add `"dsh-plugin-expert-mode": "link:<dir>"` to the profile's `package.json` dependencies, then enable `id: dsh-plugin-expert-mode` in the profile's `cordis.patch.yml`.
+- npm: add `dsh-plugin-align-first` in DSH Plugins, or `dsh plugin --profile <profile> add dsh-plugin-align-first@0.10.0`.
+- Source: `github:Derrick-PENG/dsh-plugin-align-first`.
+- Local: pick this folder in DSH Plugins, or link it in `<profile>/package.json` and enable it in `cordis.patch.yml`.
+
+The old repository `Derrick-PENG/dsh-plugin-expert-mode` stays at its old version and is no longer updated; new releases live in `dsh-plugin-align-first`.
 
 ## Configuration
 
-Change it in Settings → Expert mode, or in the profile's `cordis.patch.yml`:
-
 ```yaml
-- id: dsh-plugin-expert-mode
+- id: dsh-plugin-align-first
   config:
-    showInputButton: true        # show the Expert button in the message box
-    defaultOnNewSession: false   # turn Expert mode on by default for every new conversation (default false; when true the workspace list is disabled and has no effect)
-    defaultOnWorkspaces: []      # workspaces whose new conversations start with Expert mode on while defaultOnNewSession is false
-    restatementGate: readonly    # gate before confirmation: strict / readonly (default) / off
-    readonlyMaxCalls: 4          # max read-only calls before confirming a new request or change (1–50)
-    readonlyMaxSeconds: 20       # max read-only seconds before confirming a new request or change (5–600)
-    queryMaxCalls: 15            # max read-only calls for a pure query (1–50)
-    queryMaxSeconds: 120         # max read-only seconds for a pure query (5–600)
-    deepResearch: false          # allow deep research when explicitly requested
-    deepResearchMaxCalls: 30     # max read-only calls in deep research (1–50)
-    deepResearchMaxSeconds: 300  # max read-only seconds in deep research (5–600)
+    defaultOnNewSession: false   # start new conversations with the mode on
+    progressReportEnabled: false # progress reporting while working, default off
 ```
+
+The time limit and visual aids are per session and are not configured here.
 
 ## Compatibility and notes
 
-- Runtime: DSH 0.3.x (`engines.dsh` is `^0.3.0-rc.1`).
-- After upgrading the plugin or changing its code, reload plugins or restart DSH for the change to take effect; changes made on the settings page save automatically.
-- Fully local: no network calls, no data collection, no changes to tool permissions. It only adds rules to the system prompt and holds tool calls when the gates apply (non-confirmation turns only in Expert mode; silent progress steps always).
-- Icon: `icon.svg` and `assets/icon.png`.
-
-## License
-
-MIT
+- DSH 0.3.x (`engines.dsh` is `^0.3.0-rc.1`); reload plugins or restart DSH after updating.
+- The plugin id changed from `dsh-plugin-expert-mode` to `dsh-plugin-align-first`; profiles with the old name must switch the dependency and `cordis.patch.yml` id/name to the new one. Saved per-session alignment state is kept.
+- Purely local: no network calls, no data collection, no extra tool permissions.
+- Icons: `icon.svg`, `assets/icon.png`. License: MIT.
